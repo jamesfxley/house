@@ -1045,3 +1045,5 @@ macro(house_cxx_declare_enum_option HOUSE_CXX_ARG_PREFIX)
             "'${${HOUSE_CXX_EN_VAR}}'")
     endif()
 endmacro()
+
+include("${CMAKE_CURRENT_LIST_DIR}/house_context.cmake")

@@ -166,6 +166,41 @@ together with a list axis.
 with the build's arguments and merge their compile databases, without
 compiling, testing or writing complete build evidence.
 
+**AR-25** — The CMake API shall select one House context per build, in the global
+properties `HOUSE_CXX_ROOT`, `HOUSE_CXX_REVISION` and `HOUSE_CXX_VERSION`; the
+first caller shall win. A later caller shall reuse it when its version has the
+same major, and the same minor while the major is 0, and is not newer than the
+selected version; otherwise configuration shall fail naming both pins and both
+directories. `house_cxx_context` shall require a full lowercase 40- or 64-digit
+revision. `HOUSE_CXX_REVISION` shall hold the bare commit of the selected root,
+empty when the root is not the top level of its own Git working tree. A House
+copy loaded after the context is selected shall make the next
+`house_cxx_context` call fail, so `house.cmake` is the only entry point and a
+family layer shall load its House copy first. An override of the caller's revision
+shall be reported with its clean, dirty or unversioned state, and a selected
+root that is not the House module loaded last shall fail naming both
+directories. `house_cxx_dependency` shall require a repository, a full
+lowercase 40- or 64-digit commit ID and CMake 3.16 or later, declare with no
+submodules, let the first declaration of a name win, whatever its case, through
+the global `HOUSE_CXX_DECLARED_<lowercase name>` registry while reporting a
+later different pin, and report a `FETCHCONTENT_SOURCE_DIR_<NAME>` override with
+its state. `house_cxx_make_available` and `house_cxx_propagate_install` shall
+refuse an empty argument list, and the latter shall enable each dependency prefix's
+install option when its own is on. `dev.py sync` shall write
+`cmake/house_bootstrap.cmake` only when listed, from the platform Gitlink, the
+release version in the pinned commit's `pyproject.toml` and `house.repository`
+(an `https://`, `http://`, `ssh://`, `git://` or `file://` URL or
+`user@host:path`), fetching no submodules. The generated file shall fail
+configuration, naming the root, its version, the pinned revision and the pinned
+version, when a root it chose itself has a different `[project]` version in its
+`pyproject.toml` or none that it can read, and shall not read the version of a
+root a parent selected. It shall fetch under an internal name outside the
+dependency registry and leave no variables behind. `dev.py sync` shall refuse
+a repository with a `family` key, a platform that is not an indexed Gitlink or has characters unsafe
+in a CMake string, a missing pinned commit, a version that is not
+`MAJOR.MINOR.PATCH` and a missing `house.repository`;
+`synced-files` shall report any difference.
+
 ## Traceability matrix
 
 The rows name the tests and the criteria below.
@@ -195,6 +230,7 @@ The rows name the tests and the criteria below.
 | AR-22 | `test_sanitize.py` checks disabled values, each accepted value, the refusal of others, the refusal without a declaration in a C++ repository, declarations, prefix, argument order, per-value environment, gate names and collisions. `test_cmake.py` configures real projects for `thread` and requires ThreadSanitizer, UBSan without `vptr` and no AddressSanitizer flags, keeps `vptr` for `address`, refuses other values and `thread` with fuzzers in either order and in a child directory, accepts them in sibling directories, with a compiler without libFuzzer and with a thread flag inside an unrelated option, runs a racy program that fails with a ThreadSanitizer report, and runs a program that joins threads without one, built by GCC and by clang. |
 | AR-23 | `test_workflow.py` and `test_matrix_axes.py` render include matrices; refuse malformed ones, lint matrices that miss a lint tree or name an unknown one, and `lint_tree` in `include` beside a list axis; drop cells and values for absent tree types; give include cells without `compiler` empty CC and CXX; and configure an empty BUILD_TYPE as unset; `test_lint_selection.py` runs one lint instance per selection, lists the rest as N/A, refuses unknown names and leaves other gates alone. |
 | AR-24 | `test_configure_only_merges_databases_without_build_evidence` and `test_configure_only_replaces_earlier_build_evidence` check the merged database, absent build outputs, incomplete evidence and a passing lint. |
+| AR-25 | `test_cmake_context.py` configures real projects: the first context wins and records the properties, with the bare commit as `HOUSE_CXX_REVISION` for clean, dirty and unversioned roots; compatible older pins reuse it; a different major or 0.x minor, a newer request, a malformed version and empty arguments fail naming both pins; overrides report clean, dirty and unversioned state, including a dirty root at the pinned commit; a selected root that is not the loaded House module, or a second copy loaded beside it, fails naming both directories; before `project()` the source directory names the caller; dependencies declare once, whatever the name's case, with a later pin reported, accept 40- and 64-digit IDs, refuse malformed IDs, missing or extra arguments and CMake before 3.16, report and populate a source override, and fetch a repository that has a submodule without the submodule under each combination of includer minimum version (3.10, 3.24 and 3.30, which selects direct population) and CMP0097 setting; install propagation follows the option; the bootstrap prefers a parent context, then `infra`, then a fetch of the pinned commit rather than the repository head, without submodules, and refuses a pin newer than the parent. `test_bootstrap.py` checks the rendered pin, version and repository, the opt-in, `sync --check` and `synced-files` drift and tracking, stale pins and versions, the version read from the pinned commit and not the working tree, and the refusals of a missing pinned commit, unsafe platform, malformed version and repository; `test_cmake_context.py` also configures the bootstrap with a chosen root at, above and with a missing, malformed or misplaced version (checkout and fetch), and with a parent's root left unchecked; `test_cmake.py` checks that both modules define only, apart from one internal property. `test_cmake_context.py` also checks that `house_context.cmake` refuses to load alone, that a House copy inside another repository and a symlinked root are reported correctly, malformed context revisions, empty `house_cxx_make_available` and `house_cxx_propagate_install` calls, that propagation leaks no variables, that the bootstrap leaves none and cannot collide with a parent dependency named `house`, and the accepted and failing `pyproject.toml` forms, including CRLF and semicolons. `test_bootstrap.py` checks the refused repository URL forms. |
 
 ### AR-1 verification
 

@@ -59,6 +59,107 @@ retain their explicit versions and `find_package` compatibility checks.
 | `house_cxx_declare_install_option(<prefix> [AVAILABLE ON/OFF])` | Install defaults on for a top-level available package; family code owns mode restrictions |
 | `house_cxx_declare_fuzzers_option(<prefix>)` | Fuzzing requires tests, runs before compiled targets and instruments libraries as well as entry points |
 | `house_cxx_declare_enum_option(<prefix> NAME ... DEFAULT ... VALUES ... [DOC ...])` | Cache enum with explicit validation, including empty and spaced values |
+| `house_cxx_context(<root> <revision> <version>)` | Select one House context per build; see [Build context](#build-context-and-dependencies) |
+| `house_cxx_dependency(<name> REPOSITORY <url> REVISION <id>)` | Declare a FetchContent dependency at a full commit ID; the first declaration in the build wins |
+| `house_cxx_make_available(<name>...)` | `FetchContent_MakeAvailable` for declared dependencies |
+| `house_cxx_propagate_install(<prefix> <dependency prefix>...)` | When `<prefix>_ENABLE_INSTALL` is on, force each dependency's `<prefix>_ENABLE_INSTALL` on |
+
+### Build context and dependencies
+
+`house.cmake` is the only entry point. It includes `house_context.cmake` from
+its own directory, so the two files go together wherever House is copied;
+`house_context.cmake` calls definitions made in `house.cmake` and stops with a
+message naming `house.cmake` when included alone. Including `house.cmake`
+defines functions and macros only, apart from one internal global property that
+records the loaded directory, so it is safe before `project()`.
+
+House must be included from the selected root. A loader registers its copy by
+calling `house_cxx_context` straight after including `house.cmake`, and the
+first House loader in a build selects the context. The next
+`house_cxx_context` call fails when a House copy loaded after the selection is
+not the selected root's. A family layer therefore loads and registers its own
+House copy before any library bootstrap runs; a library bootstrap that runs
+first selects its own copy for the whole build.
+
+`house_cxx_context(<root> <revision> <version>)` records the House directory,
+the commit it is at and its release version in the global properties
+`HOUSE_CXX_ROOT`, `HOUSE_CXX_REVISION` and `HOUSE_CXX_VERSION`. `<revision>` is
+the caller's pin, a full lowercase 40- or 64-digit hexadecimal commit ID.
+`HOUSE_CXX_REVISION` is the bare commit of the selected root, whatever the
+caller's pin, and is empty when that root is not versioned. A directory is
+versioned only when it is the top level of its own Git working tree; a House
+copy inside another repository is unversioned. Whether the root is clean, dirty
+(uncommitted changes) or unversioned appears only in messages. The first caller
+in the build selects the context. Every later caller must request the selected
+release line (the same major version, and the same minor version while the
+major version is 0) at a version no newer than the selected one; otherwise
+configure fails naming both pins and both directories. A caller with an older
+compatible pin reuses the selected context, and the message names both
+revisions. When the selected directory is not at the caller's revision, has
+uncommitted changes or is not a Git checkout, the message reports an override
+with that state, including a dirty directory at the caller's own revision. Each
+call also requires that the selected root holds the House module loaded last,
+because the helper functions come from that module; a second House copy
+included beside the selected one fails configuration naming both directories.
+`<version>` must be `MAJOR.MINOR.PATCH`. Before `project()`, messages and the
+registry name a caller by its source directory.
+
+`house_cxx_dependency(<name> REPOSITORY <url> REVISION <id>)` requires both
+arguments, a full lowercase 40- or 64-digit hexadecimal commit ID and CMake
+3.16 or later, then declares the dependency with `GIT_SUBMODULES ""`. From
+CMake 3.16 `FetchContent_Declare` treats the empty value as no submodules
+whatever the setting of policy CMP0097, where the helper was defined or where
+it is called (cmake-policies(7), CMP0097 note), so the helper checks the CMake
+version and not the policy. Names are case-insensitive, as in FetchContent. The
+first declaration of a name in a build wins. A later declaration with a
+different revision is reported and not used. A `FETCHCONTENT_SOURCE_DIR_<NAME>`
+override is reported with the revision of that directory and whether it is
+clean, dirty or unversioned (not the top level of a Git working tree). The
+registry is one global property per lowercase name,
+`HOUSE_CXX_DECLARED_<name>`, holding `<revision>;<declaring owner>`; other
+wrappers share the registry by using the same lowercase names.
+
+`house_cxx_make_available(<name>...)` requires at least one name and populates
+the declared dependencies. It is a macro so that the `<name>_SOURCE_DIR` and
+`<name>_BINARY_DIR` variables of `FetchContent_MakeAvailable` reach the caller.
+`house_cxx_propagate_install(<prefix> <dependency prefix>...)` is a function;
+it requires at least one dependency prefix and, when `<prefix>_ENABLE_INSTALL`
+(see `house_cxx_declare_install_option`) is on, sets each `<dependency
+prefix>_ENABLE_INSTALL` on in the cache.
+
+A standalone repository that lists `cmake/house_bootstrap.cmake` in
+`sync.files` includes it before `project()`. `python3 dev.py sync` writes the
+file from the repository's House pin. The bootstrap uses the context a parent
+build already selected; otherwise the checkout's `house.platform` directory
+when it contains `cxx/cmake/house.cmake`; otherwise one fetch of the pinned
+House revision from `house.repository`, with `GIT_SUBMODULES ""` so the fetch
+takes no submodules. The fetch uses the internal FetchContent name
+`house_bootstrap_platform`, outside the dependency registry, so it cannot
+collide with a parent's dependency named `house`. `house.repository` is read at
+configure time on the machine that configures: a `file://` URL names a
+directory on that machine, so it suits local mirrors and tests and is not
+portable. The bootstrap unsets its `HOUSE_CXX_PIN_*` variables and internal
+names once it has called `house_cxx_context`. It then includes `house.cmake`
+and calls `house_cxx_context` with the pinned revision and the release version
+in the `pyproject.toml` of the pinned commit. When the bootstrap chooses the
+root itself (the `house.platform` directory or the fetch), it first reads
+`[project] version` from that root's `pyproject.toml` and fails configuration,
+naming the root, its version, the pinned revision and the pinned version, when
+the two differ or the version cannot be read. The version is read with a line
+scan, not a TOML parser: it needs a `[project]` header line (a trailing comment
+is ignored) and, after it, an unindented `version = "X.Y.Z"` line in double
+quotes with no trailing comment. Other valid TOML forms (single quotes,
+indentation, a trailing comment, a dynamic version) fail closed with the "no
+readable [project] version" message. A parent's context is not checked this
+way, and its real version is not read: `HOUSE_CXX_VERSION` is the first
+caller's pinned version, and `house_cxx_context` decides whether later callers
+are compatible. `house.platform` must be an indexed Gitlink whose checkout
+holds the pinned commit, and `house.repository` is required. `sync` refuses a
+`house.platform` with characters outside letters, digits and `._/+-`, a version
+that is not `MAJOR.MINOR.PATCH` and a repository that is not an `https://`,
+`http://`, `ssh://`, `git://` or `file://` URL or `user@host:path`. A
+repository with a `family` key is refused, because a family supplies its own
+bootstrap.
 
 `house_cxx_enable_gtest` downloads GoogleTest 1.14.0 from GitHub at configure
 time, pinned by URL and SHA-256, unless a `GTest::gtest_main` target already
