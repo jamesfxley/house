@@ -505,14 +505,20 @@ PROBE = (
 
 
 @pytest.mark.parametrize("minimum", ["3.10", "3.24", "3.30"])
-@pytest.mark.parametrize("caller", ["OLD", "NEW"])
+@pytest.mark.parametrize("caller", ["unset", "NEW"])
 def test_a_fetched_dependency_gets_no_submodules_whatever_the_policy(
     project, with_submodule, minimum, caller,
 ):
     # FetchContent_Declare treats GIT_SUBMODULES "" as NEW whatever CMP0097 is
     # where the helper was defined or called (cmake-policies(7), CMP0097).
+    # Policy version 3.10 leaves CMP0097 (3.16) unset, which selects its OLD
+    # behaviour without the deprecation warning that SET OLD draws.
     outer, revision = with_submodule("alpha", {"CMakeLists.txt": PROBE})
-    policy = f"cmake_policy(SET CMP0097 {caller})\n"
+    policy = (
+        "cmake_policy(VERSION 3.10)\n"
+        if caller == "unset"
+        else "cmake_policy(SET CMP0097 NEW)\n"
+    )
     output = flat(
         configure(
             project,
