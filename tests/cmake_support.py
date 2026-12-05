@@ -15,6 +15,8 @@ MODULE = ROOT / "cxx/cmake/house.cmake"
 @dataclass
 class Project:
     root: Path
+    module: Path = MODULE
+    minimum: str = "3.24"
 
     @property
     def build(self):
@@ -52,14 +54,19 @@ class Project:
         return output
 
     def configure(
-        self, body, *args, expected=None, languages="C CXX", expected_warning=None,
+        self,
+        body,
+        *args,
+        expected=None,
+        languages="C CXX",
+        expected_warning=None,
     ):
         self.write("unit.c", "int c_value(void) { return 1; }\n")
         self.write("unit.cpp", "int value() { return 1; }\n")
         self.write(
             "CMakeLists.txt",
-            "cmake_minimum_required(VERSION 3.24)\n"
-            f"include({json.dumps(MODULE.as_posix())})\n"
+            f"cmake_minimum_required(VERSION {self.minimum})\n"
+            f"include({json.dumps(self.module.as_posix())})\n"
             f"project(synthetic VERSION 1.2.3 LANGUAGES {languages})\n"
             "set(CMAKE_EXPORT_COMPILE_COMMANDS ON)\n" + body,
         )

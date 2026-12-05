@@ -26,6 +26,9 @@ single tree with `--tree NAME`. Each installable package supplies an indexed
 on any non-zero exit. A package that declares `consumer_cases` also has each
 case installed, relocated and built with its own arguments, and a case that
 expects a refusal fails the gate unless the named stage fails with its message.
+A standalone C++ repository can list `cmake/house_bootstrap.cmake` in
+`sync.files` and set `house.repository`; `sync` then writes the CMake bootstrap
+that shares one House copy with the builds that include it.
 See the [C++ API](../cxx/README.md) for the helpers, profile expectations and a tested
 install/export example. A gate belonging to an undeclared provider is N/A;
 it needs no CI skip allowance.

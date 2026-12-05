@@ -36,6 +36,17 @@ and configures indexed consumer projects with package registries disabled.
 The producer is configured with its tests option off when the root project
 declares one with `house_cxx_declare_tests_option`, so its test targets are not
 built; the fuzz tree keeps its tests.
+`house_context.cmake` holds the build-wide state: one selected House context
+and one dependency registry, both in global properties, so every library of a
+build shares the first caller's House copy and the first declaration of each
+dependency, by lowercase name. `house.cmake` includes it from its own directory
+and is the only entry point. A compatible context is the same major version,
+and the same minor version while the major version is 0, at or below the
+selected version. House is included from the selected root, and a family layer
+loads its House copy before any library bootstrap runs. The generated
+`cmake/house_bootstrap.cmake` is rendered by `sync` from the platform Gitlink,
+with the version read from the pinned commit, and is opt-in for standalone
+repositories; families are refused.
 Package modes determine the install obligations; profiles carry toolchains and
 environment. Source-tree helpers are not installed into consumer packages.
 

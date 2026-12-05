@@ -126,7 +126,8 @@ additional gate lists. `[sync]` selects `files`, structured `overlay` data and
 explicit scalar `replace` lists. `[ci]` selects `container`, `container_user`,
 `skip`, `require` and `axes`; see [generated CI](#generated-ci). `[context]`
 registers `config_directories`; see [context](#agent-conveniences). `[house]`
-declares `platform`, `languages` and `licence`.
+declares `platform`, `languages`, `licence` and `repository`. A family file
+cannot set `house.repository`.
 
 ### Suppression budget
 
@@ -171,8 +172,26 @@ any that differ. A copied file accepts no overlay. A structured file (clangd or
 devcontainer configuration) accepts one: maps merge, lists extend without
 duplicates, and a conflicting scalar is an error unless `sync.replace` names it.
 An unknown key or unsupported type exits with status 2. The CI workflow is rendered through the
-same command. Ruff configuration is repository-owned and extends the pinned base
-rather than being synced.
+same command. A standalone C++ repository (one without a `family` key) may list
+`cmake/house_bootstrap.cmake` in `sync.files`. The file selects one House
+context for CMake builds; see the
+[C++ API](cxx/README.md#build-context-and-dependencies). It records the commit
+of the indexed `house.platform` Gitlink, the release version from the
+`pyproject.toml` of that commit in the platform checkout, and the URL in
+`house.repository`, which is required for this file only and must be an
+`https://`, `http://`, `ssh://`, `git://` or `file://` URL or `user@host:path`.
+A `file://` URL names a directory on the machine that configures, for local
+mirrors and tests. The file includes `house_context.cmake` through `house.cmake`
+from the same directory, so the two go together. When the file chooses the
+House root itself (the platform directory or the fetch), configuration fails if
+that root's `pyproject.toml` version differs from the pinned version or cannot
+be read; a root selected by a parent build is not read and is checked only by
+the compatibility rule of `house_cxx_context`. A platform that is not an
+indexed Gitlink, a checkout without the pinned commit, a platform directory
+with characters outside letters, digits and `._/+-`, a version that is not
+`MAJOR.MINOR.PATCH` or a repository with a `family` key exits with status 2.
+`synced-files` compares the file like any other synced file. Ruff configuration
+is repository-owned and extends the pinned base rather than being synced.
 
 `python3 dev.py commits --range BASE..HEAD` checks every commit in a range;
 `commits --root` checks all history reachable from HEAD. With neither option,

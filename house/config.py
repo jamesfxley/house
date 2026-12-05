@@ -15,6 +15,11 @@ from house.providers import SUPPORTED
 
 GROUPS = ("standards", "format", "lint", "build", "consumer", "docs", "online")
 IDENTIFIER = re.compile(r"[a-z][a-z0-9_-]*")
+URL_TAIL = r"[A-Za-z0-9._~:/@+%=?&#-]+"
+URL = re.compile(
+    rf"(?:https?|ssh|git|file)://{URL_TAIL}"
+    r"|[A-Za-z0-9][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9.-]*:" + URL_TAIL,
+)
 MODULE = r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*"
 
 
@@ -455,7 +460,7 @@ def validate(raw):
     if "family" in config:
         config["family"] = relative(config["family"], "family")
     house = config.setdefault("house", {})
-    keys(house, {"platform", "languages", "licence"}, "house")
+    keys(house, {"platform", "languages", "licence", "repository"}, "house")
     house["platform"] = relative(
         house.setdefault("platform", "platform"),
         "house.platform",
@@ -464,6 +469,14 @@ def validate(raw):
     if set(languages) - SUPPORTED:
         problem("house.languages", f"supported providers: {sorted(SUPPORTED)}")
     text(house.setdefault("licence", "MIT"), "house.licence")
+    if "repository" in house and not URL.fullmatch(
+        text(house["repository"], "house.repository"),
+    ):
+        problem(
+            "house.repository",
+            "expected an https://, http://, ssh://, git:// or file:// URL, or "
+            "user@host:path, of letters, digits and ._~:/@+%=?&#-",
+        )
     packages(config)
     extensions(config)
     case_trees(config)

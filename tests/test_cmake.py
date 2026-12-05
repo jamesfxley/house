@@ -678,6 +678,7 @@ def test_include_is_definition_only_and_helpers_reach_sibling_projects(project):
         "",
         "--trace-format=json-v1",
         "--trace-source=" + str(MODULE),
+        "--trace-source=" + str(MODULE.with_name("house_context.cmake")),
         languages="NONE",
     )
     commands = [
@@ -686,8 +687,21 @@ def test_include_is_definition_only_and_helpers_reach_sibling_projects(project):
     assert commands
     for item in commands:
         assert item["cmd"] in {
-            "include_guard", "function", "endfunction", "macro", "endmacro",
+            "if",
+            "endif",
+            "include",
+            "include_guard",
+            "function",
+            "endfunction",
+            "macro",
+            "endmacro",
+            "set_property",
         }
+    # The one side effect is the internal record of the loaded module directory.
+    properties = [item for item in commands if item["cmd"] == "set_property"]
+    assert [item["args"][:3] for item in properties] == [
+        ["GLOBAL", "PROPERTY", "_HOUSE_CXX_MODULE_DIR"],
+    ]
     for name in ("a", "b"):
         project.write(
             name + "/CMakeLists.txt",
@@ -713,7 +727,8 @@ def test_documented_cmake_example_builds_and_installs(project):
     project.write("CMakeLists.txt", example)
     destination = project.root / "platform/cxx/cmake"
     destination.mkdir(parents=True)
-    shutil.copyfile(MODULE, destination / "house.cmake")
+    for module in MODULE.parent.glob("*.cmake"):
+        shutil.copyfile(module, destination / module.name)
     project.write(
         "src/core.cpp",
         '#include "synthetic/core.hpp"\nint value() { return 1; }\n',
