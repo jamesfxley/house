@@ -66,3 +66,22 @@ profiles = ["online"]
 executable = "gh"
 minimum = "2"
 apt = "gh"
+
+# A repository selects the entries below by listing their toolchain name in
+# house.toml [house] toolchains. File paths are those of the Debian and Ubuntu
+# packages named by apt.
+[tools.arm-none-eabi-gcc]
+toolchain = "arm-none-eabi"
+executable = "arm-none-eabi-gcc"
+minimum = "14"
+apt = "gcc-arm-none-eabi"
+
+[tools.arm-none-eabi-newlib]
+toolchain = "arm-none-eabi"
+file = "/usr/lib/arm-none-eabi/newlib/libc.a"
+apt = "libnewlib-arm-none-eabi"
+
+[tools.arm-none-eabi-libstdcxx]
+toolchain = "arm-none-eabi"
+file = "/usr/lib/arm-none-eabi/newlib/libstdc++.a"
+apt = "libstdc++-arm-none-eabi-newlib"

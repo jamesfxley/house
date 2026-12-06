@@ -7,6 +7,7 @@ import shutil
 import sys
 import tomllib
 import venv
+from pathlib import Path, PurePosixPath
 
 from house.api import Result
 from house.core import CannotRunError, read
@@ -56,20 +57,7 @@ def pin(repo, name, entry):
     return value
 
 
-def validate_entry(name, entry):
-    allowed = {
-        "providers",
-        "profiles",
-        "executable",
-        "package",
-        "version_ref",
-        "minimum",
-        "apt",
-    }
-    if not isinstance(entry, dict) or set(entry) - allowed:
-        raise CannotRunError(f"{name}: unsupported toolchain fields")
-    if bool(entry.get("version_ref")) == bool(entry.get("minimum")):
-        raise CannotRunError(f"{name}: declare one version_ref or minimum")
+def validate_selection(name, entry):
     for field in ("providers", "profiles"):
         value = entry.get(field, [])
         if not isinstance(value, list) or any(
@@ -79,8 +67,53 @@ def validate_entry(name, entry):
     for field in set(entry) - {"providers", "profiles"}:
         if not isinstance(entry[field], str) or not entry[field]:
             raise CannotRunError(f"{name}.{field}: expected nonempty text")
-    if not re.fullmatch(r"[a-z][a-z0-9+-]*", name) or "executable" not in entry:
-        raise CannotRunError("toolchain names need a lowercase name and executable")
+    if "toolchain" in entry and (entry.get("providers") or entry.get("profiles")):
+        raise CannotRunError(f"{name}: a toolchain entry has no providers or profiles")
+
+
+def validate_probe(name, entry):
+    if ("executable" in entry) == ("file" in entry):
+        raise CannotRunError(f"{name}: declare one executable or file")
+    if "file" not in entry:
+        if bool(entry.get("version_ref")) == bool(entry.get("minimum")):
+            raise CannotRunError(f"{name}: declare one version_ref or minimum")
+        return
+    if set(entry) - {"file", "apt", "toolchain"}:
+        raise CannotRunError(f"{name}: a file entry takes only file, apt and toolchain")
+    if "apt" not in entry:
+        raise CannotRunError(f"{name}: a file entry needs apt")
+    if not PurePosixPath(entry["file"]).is_absolute():
+        raise CannotRunError(f"{name}.file: expected an absolute path")
+
+
+def validate_entry(name, entry):
+    allowed = {
+        "providers",
+        "profiles",
+        "executable",
+        "file",
+        "toolchain",
+        "package",
+        "version_ref",
+        "minimum",
+        "apt",
+    }
+    if not isinstance(entry, dict) or set(entry) - allowed:
+        raise CannotRunError(f"{name}: unsupported toolchain fields")
+    validate_selection(name, entry)
+    validate_probe(name, entry)
+    if not re.fullmatch(r"[a-z][a-z0-9+-]*", name):
+        raise CannotRunError("toolchain names need a lowercase name")
+
+
+def manifest(repo):
+    """Return the validated `toolchains.toml` entries."""
+    content = tomllib.loads(read(platform(repo) / "toolchains.toml"))
+    if set(content) != {"tools"} or not isinstance(content["tools"], dict):
+        raise CannotRunError("toolchains.toml must contain a tools table")
+    for name, entry in content["tools"].items():
+        validate_entry(name, entry)
+    return content["tools"]
 
 
 def declarations(repo, profiles=()):
@@ -89,16 +122,23 @@ def declarations(repo, profiles=()):
         raise CannotRunError(
             "unknown toolchain profiles: " + ", ".join(sorted(unknown)),
         )
-    manifest = tomllib.loads(read(platform(repo) / "toolchains.toml"))
-    if set(manifest) != {"tools"} or not isinstance(manifest["tools"], dict):
-        raise CannotRunError("toolchains.toml must contain a tools table")
     selected = {}
-    for name, entry in manifest["tools"].items():
-        validate_entry(name, entry)
-        if set(entry.get("providers", [])) & set(
-            repo.config["house"]["languages"],
-        ) or set(entry.get("profiles", [])) & set(profiles):
-            selected[name] = {**entry, "version": pin(repo, name, entry)}
+    opted = set(repo.config["house"]["toolchains"])
+    for name, entry in manifest(repo).items():
+        if "toolchain" in entry:
+            chosen = entry["toolchain"] in opted
+        else:
+            chosen = bool(
+                set(entry.get("providers", []))
+                & set(repo.config["house"]["languages"])
+                or set(entry.get("profiles", [])) & set(profiles),
+            )
+        if chosen:
+            selected[name] = (
+                entry
+                if "file" in entry
+                else {**entry, "version": pin(repo, name, entry)}
+            )
     return selected
 
 
@@ -112,11 +152,30 @@ def locate(repo, entry):
 
 
 def inspect(repo, name, entry):
+    if "file" in entry:
+        if Path(entry["file"]).is_file():
+            return entry["file"], f"{name}: {entry['file']}"
+        return None, f"{name}: {entry['file']} is not installed"
     found = locate(repo, entry)
     if not found:
         return None, f"{name} {entry['version']} is not installed"
     done = run([found, "--version"], repo.root)
-    match = re.search(r"\b(\d+(?:\.\d+)+|\d+)\b", diagnostic(done))
+    # A dotted version outside parentheses wins over a package epoch or revision
+    # such as `(15:14.2.rel1-1)`; a bare integer is the last resort.
+    output = diagnostic(done)
+    bare = re.sub(r"\([^)]*\)", " ", output)
+    match = next(
+        (
+            hit
+            for text, pattern in (
+                (bare, r"\b(\d+(?:\.\d+)+)\b"),
+                (output, r"\b(\d+(?:\.\d+)+)\b"),
+                (output, r"\b(\d+)\b"),
+            )
+            if (hit := re.search(pattern, text))
+        ),
+        None,
+    )
     actual = tuple(map(int, match[1].split("."))) if match else ()
     expected = tuple(map(int, entry["version"].split(".")))
     matches = (
@@ -148,14 +207,14 @@ def checked(repo, argv):
 
 def native_packages(repo, entries, *, system=False):
     missing = [
-        entry
+        (name, entry)
         for name, entry in entries.items()
         if "package" not in entry and not inspect(repo, name, entry)[0]
     ]
     if not missing:
         return
     if not system or sys.platform != "linux" or not shutil.which("apt-get"):
-        names = ", ".join(entry["executable"] for entry in missing)
+        names = ", ".join(entry.get("executable", name) for name, entry in missing)
         raise CannotRunError(
             "native prerequisites missing: "
             + names
@@ -163,7 +222,10 @@ def native_packages(repo, entries, *, system=False):
         )
     prefix = [] if hasattr(os, "geteuid") and os.geteuid() == 0 else ["sudo"]
     packages = sorted(
-        {entry["apt"].format(version=entry["version"]) for entry in missing},
+        {
+            entry["apt"].format(version=entry.get("version", ""))
+            for _, entry in missing
+        },
     )
     checked(repo, [*prefix, "apt-get", "update"])
     checked(
@@ -205,6 +267,8 @@ def run_tool(repo, name, args):
     entries = declarations(repo, profiles)
     if name not in entries:
         raise CannotRunError(f"{name}: tool is not declared")
+    if "file" in entries[name]:
+        raise CannotRunError(f"{name}: a file entry cannot be run")
     found, message = inspect(repo, name, entries[name])
     if not found:
         raise CannotRunError(message)

@@ -72,7 +72,10 @@ its HOUSE_MATRIX variable.
 **AR-11** — Tool preparation uses the pinned manifest, reuses compatible tools,
 keeps Python packages in an ignored private environment without pip's user cache,
 and requires an explicit request for native system installation. Missing prerequisites remain unavailable.
-A tool run places the private environment first on its search path.
+A tool run places the private environment first on its search path. A version
+shall be read from the first dotted number of a tool's output outside
+parentheses, so that a package epoch is not taken as the version; failing
+that, from the first dotted number, then from the first integer.
 
 **AR-12** — Withdrawn. Agent instruction-discovery preflight is outside House.
 
@@ -201,6 +204,19 @@ in a CMake string, a missing pinned commit, a version that is not
 `MAJOR.MINOR.PATCH` and a missing `house.repository`;
 `synced-files` shall report any difference.
 
+**AR-26** — A repository may opt in to a declared cross toolchain with
+`house.toml` `[house] toolchains`, a list of names that defaults to empty and is
+not a `family.toml` key. A name that no `toolchains.toml` entry declares in its
+`toolchain` field shall make `house.toml` malformed (exit 2), naming
+`house.toolchains`. An entry with a `toolchain` field shall be selected only when
+the repository lists that name, never by providers or profiles, and shall declare
+neither. An entry shall declare exactly one of `executable` and `file`. A `file`
+entry is an absolute path that its `apt` package installs: it shall declare no
+version, shall need `apt`, shall be present when the file exists, shall be
+reported by `doctor` by entry name, shall be installed by
+`toolchain install --system` with the other missing packages and shall be refused
+by `toolchain run`. The generated workflow shall not depend on the opt-in.
+
 ## Traceability matrix
 
 The rows name the tests and the criteria below.
@@ -231,6 +247,7 @@ The rows name the tests and the criteria below.
 | AR-23 | `test_workflow.py` and `test_matrix_axes.py` render include matrices; refuse malformed ones, lint matrices that miss a lint tree or name an unknown one, and `lint_tree` in `include` beside a list axis; drop cells and values for absent tree types; give include cells without `compiler` empty CC and CXX; and configure an empty BUILD_TYPE as unset; `test_lint_selection.py` runs one lint instance per selection, lists the rest as N/A, refuses unknown names and leaves other gates alone. |
 | AR-24 | `test_configure_only_merges_databases_without_build_evidence` and `test_configure_only_replaces_earlier_build_evidence` check the merged database, absent build outputs, incomplete evidence and a passing lint. |
 | AR-25 | `test_cmake_context.py` configures real projects: the first context wins and records the properties, with the bare commit as `HOUSE_CXX_REVISION` for clean, dirty and unversioned roots; compatible older pins reuse it; a different major or 0.x minor, a newer request, a malformed version and empty arguments fail naming both pins; overrides report clean, dirty and unversioned state, including a dirty root at the pinned commit; a selected root that is not the loaded House module, or a second copy loaded beside it, fails naming both directories; before `project()` the source directory names the caller; dependencies declare once, whatever the name's case, with a later pin reported, accept 40- and 64-digit IDs, refuse malformed IDs, missing or extra arguments and CMake before 3.16, report and populate a source override, and fetch a repository that has a submodule without the submodule under each combination of includer minimum version (3.10, 3.24 and 3.30, which selects direct population) and CMP0097 setting; install propagation follows the option; the bootstrap prefers a parent context, then `infra`, then a fetch of the pinned commit rather than the repository head, without submodules, and refuses a pin newer than the parent. `test_bootstrap.py` checks the rendered pin, version and repository, the opt-in, `sync --check` and `synced-files` drift and tracking, stale pins and versions, the version read from the pinned commit and not the working tree, and the refusals of a missing pinned commit, unsafe platform, malformed version and repository; `test_cmake_context.py` also configures the bootstrap with a chosen root at, above and with a missing, malformed or misplaced version (checkout and fetch), and with a parent's root left unchecked; `test_cmake.py` checks that both modules define only, apart from one internal property. `test_cmake_context.py` also checks that `house_context.cmake` refuses to load alone, that a House copy inside another repository and a symlinked root are reported correctly, malformed context revisions, empty `house_cxx_make_available` and `house_cxx_propagate_install` calls, that propagation leaks no variables, that the bootstrap leaves none and cannot collide with a parent dependency named `house`, and the accepted and failing `pyproject.toml` forms, including CRLF and semicolons. `test_bootstrap.py` checks the refused repository URL forms. |
+| AR-26 | `test_toolchain.py` selects the three `arm-none-eabi` entries only with the opt-in, whatever the languages and profiles; names their package files and packages; refuses an entry with both or neither of `executable` and `file`, a `toolchain` entry with providers or profiles, a relative `file`, a `file` entry with a version or package and one without `apt`; reports present and missing cross entries by name from `doctor`; names missing file entries without `--system` and installs their packages with it; and refuses `toolchain run` of a file entry. `test_config.py` checks the default, the list form, the refusal in a family file and the unknown name. `test_workflow.py` renders the same workflow with and without the opt-in. |
 
 ### AR-1 verification
 
@@ -451,6 +468,10 @@ The rows name the tests and the criteria below.
 - `test_toolchain.py`:
   `test_tool_run_finds_private_tools_first`;
   a tool run resolves private tools before the host search path.
+- `test_toolchain.py`:
+  `test_epoch_is_not_read_as_the_version`;
+  `arm-none-eabi-gcc (15:14.2.rel1-1) 14.2.1 20241119` reads as 14.2.1, and
+  `test_integer_versions_still_parse` keeps a bare integer as the fallback.
 
 ### AR-12 verification
 
