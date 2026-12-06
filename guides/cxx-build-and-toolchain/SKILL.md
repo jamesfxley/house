@@ -8,7 +8,8 @@ description: "Read when editing CMake, debugging builds, changing diagnostic or 
 Read [cxx-standard](../cxx-standard/SKILL.md),
 [engineering-standard](../engineering-standard/SKILL.md) and the
 [CMake API](../../cxx/README.md). Use the API and configuration at this
-checkout's pin. Family profiles own cross compilers, SDKs and target policies.
+checkout's pin. Family profiles own cross toolchain files, SDKs and target
+policies; House declares only the opt-in `arm-none-eabi` tools (AR-26).
 
 ## Commands and evidence
 

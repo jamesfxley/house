@@ -214,3 +214,211 @@ def test_tool_run_finds_private_tools_first(declared, monkeypatch):
         "cwd": declared.root,
         "path": private + os.pathsep + "/host/bin",
     }
+
+
+CROSS = {"arm-none-eabi-gcc", "arm-none-eabi-newlib", "arm-none-eabi-libstdcxx"}
+
+
+def cross(entries):
+    return {name for name in entries if name.startswith("arm-none-eabi")}
+
+
+def test_cross_entries_are_selected_only_by_the_opt_in(declared):
+    for languages in (["python"], ["cxx"], ["markdown"], ["python", "cxx"]):
+        declared.config["house"]["languages"] = languages
+        for profiles in ((), ("tests",), ("platform-tests",), ("online",)):
+            assert not cross(toolchain.declarations(declared, profiles))
+    declared.config["house"]["toolchains"] = ["arm-none-eabi"]
+    for languages in (["python"], ["cxx"], ["markdown"]):
+        declared.config["house"]["languages"] = languages
+        for profiles in ((), ("tests",), ("platform-tests",), ("online",)):
+            assert cross(toolchain.declarations(declared, profiles)) == CROSS
+    declared.config["house"]["languages"] = ["markdown"]
+    assert set(toolchain.declarations(declared)) == CROSS
+    entries = toolchain.declarations(declared)
+    assert entries["arm-none-eabi-gcc"]["version"] == "14"
+    assert "version" not in entries["arm-none-eabi-newlib"]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "arm-none-eabi-gcc (15:14.2.rel1-1) 14.2.1 20241119",
+        "arm-none-eabi-gcc (Arm GNU Toolchain 14.2.Rel1 (Build arm-14.52)) 14.2.1",
+    ],
+)
+def test_epoch_is_not_read_as_the_version(declared, monkeypatch, line):
+    monkeypatch.setattr(toolchain, "locate", lambda *_: "synthetic")
+    monkeypatch.setattr(
+        toolchain,
+        "run",
+        lambda *_: SimpleNamespace(returncode=0, stdout=line, stderr=""),
+    )
+    entry = {"executable": "arm-none-eabi-gcc", "version": "14", "minimum": "14"}
+    found, message = toolchain.inspect(declared, "arm-none-eabi-gcc", entry)
+    assert found == "synthetic"
+    assert message.startswith("arm-none-eabi-gcc 14.2.1:")
+    entry = {**entry, "version": "15", "minimum": "15"}
+    assert toolchain.inspect(declared, "arm-none-eabi-gcc", entry)[0] is None
+
+
+def test_integer_versions_still_parse(declared, monkeypatch):
+    monkeypatch.setattr(toolchain, "locate", lambda *_: "synthetic")
+    monkeypatch.setattr(
+        toolchain,
+        "run",
+        lambda *_: SimpleNamespace(returncode=0, stdout="tool 20", stderr=""),
+    )
+    entry = {"executable": "tool", "version": "20", "version_ref": "x"}
+    assert toolchain.inspect(declared, "tool", entry)[1].startswith("tool 20:")
+
+
+@pytest.mark.parametrize(
+    ("entry", "expected"),
+    [
+        ('executable="x"\nfile="/x"\nminimum="1"', "one executable or file"),
+        ('minimum="1"', "one executable or file"),
+        (
+            'toolchain="t"\nproviders=["python"]\nexecutable="x"\nminimum="1"',
+            "no providers or profiles",
+        ),
+        (
+            'toolchain="t"\nprofiles=["tests"]\nexecutable="x"\nminimum="1"',
+            "no providers or profiles",
+        ),
+        ('toolchain="t"\nfile="x/y"\napt="p"', "absolute path"),
+        ('toolchain="t"\nfile="/x"\napt="p"\nminimum="1"', "only file, apt"),
+        ('toolchain="t"\nfile="/x"\napt="p"\npackage="p"', "only file, apt"),
+        ('toolchain="t"\nfile="/x"', "needs apt"),
+    ],
+)
+def test_bad_toolchain_entries_cannot_pass(declared, write, entry, expected):
+    write("toolchains.toml", f"[tools.cross]\n{entry}\n")
+    with pytest.raises(CannotRunError, match=expected):
+        toolchain.declarations(declared)
+
+
+@pytest.fixture
+def opted(declared):
+    declared.config["house"]["toolchains"] = ["arm-none-eabi"]
+    declared.config["house"]["languages"] = ["markdown"]
+    return declared
+
+
+def test_cross_entries_name_their_package_files(opted):
+    entries = toolchain.declarations(opted)
+    cross = {
+        name: entry
+        for name, entry in entries.items()
+        if entry.get("toolchain") == "arm-none-eabi"
+    }
+    assert {name: entry.get("file") for name, entry in cross.items()} == {
+        "arm-none-eabi-gcc": None,
+        "arm-none-eabi-newlib": "/usr/lib/arm-none-eabi/newlib/libc.a",
+        "arm-none-eabi-libstdcxx": "/usr/lib/arm-none-eabi/newlib/libstdc++.a",
+    }
+    assert {name: entry["apt"] for name, entry in cross.items()} == {
+        "arm-none-eabi-gcc": "gcc-arm-none-eabi",
+        "arm-none-eabi-newlib": "libnewlib-arm-none-eabi",
+        "arm-none-eabi-libstdcxx": "libstdc++-arm-none-eabi-newlib",
+    }
+    assert cross["arm-none-eabi-gcc"]["minimum"] == "14"
+
+
+def fake_compiler(monkeypatch, present=True):
+    monkeypatch.setattr(
+        toolchain,
+        "locate",
+        lambda *_: "synthetic-gcc" if present else None,
+    )
+    monkeypatch.setattr(
+        toolchain,
+        "run",
+        lambda *_: SimpleNamespace(
+            returncode=0, stdout="gcc (15:14.2.rel1-1) 14.2.1", stderr="",
+        ),
+    )
+
+
+def point_files_at(monkeypatch, directory, present):
+    real = toolchain.declarations
+
+    def declarations(repo, profiles=()):
+        entries = real(repo, profiles)
+        for name in ("arm-none-eabi-newlib", "arm-none-eabi-libstdcxx"):
+            target = directory / (name + ".a")
+            if present:
+                target.write_text("")
+            entries[name] = {**entries[name], "file": str(target)}
+        return entries
+
+    monkeypatch.setattr(toolchain, "declarations", declarations)
+
+
+def test_doctor_reports_present_cross_entries_by_name(opted, monkeypatch, tmp_path):
+    repo = opted
+    fake_compiler(monkeypatch)
+    point_files_at(monkeypatch, tmp_path, present=True)
+    result = toolchain.doctor(repo)
+    assert result.status == 0
+    assert "arm-none-eabi-gcc 14.2.1: synthetic-gcc" in result.message
+    assert f"arm-none-eabi-newlib: {tmp_path / 'arm-none-eabi-newlib.a'}" in (
+        result.message
+    )
+    assert "arm-none-eabi-libstdcxx:" in result.message
+
+
+def test_doctor_reports_missing_cross_entries_by_name(opted, monkeypatch, tmp_path):
+    repo = opted
+    fake_compiler(monkeypatch, present=False)
+    point_files_at(monkeypatch, tmp_path, present=False)
+    result = toolchain.doctor(repo)
+    assert result.status == 2
+    assert "arm-none-eabi-gcc 14 is not installed" in result.message
+    assert "arm-none-eabi-newlib: " in result.message
+    assert "arm-none-eabi-libstdcxx: " in result.message
+    assert result.message.count("is not installed") == 3
+    fake_compiler(monkeypatch)
+    assert toolchain.doctor(repo).status == 2
+
+
+def test_install_without_system_names_missing_file_entries(
+    opted, monkeypatch, tmp_path,
+):
+    repo = opted
+    fake_compiler(monkeypatch)
+    point_files_at(monkeypatch, tmp_path, present=False)
+    calls = []
+    monkeypatch.setattr(toolchain, "checked", lambda *args: calls.append(args))
+    with pytest.raises(
+        CannotRunError,
+        match=r"native prerequisites missing: arm-none-eabi-newlib, "
+        r"arm-none-eabi-libstdcxx;",
+    ):
+        toolchain.install(repo)
+    assert calls == []
+
+
+def test_system_install_adds_file_entry_packages(opted, monkeypatch, tmp_path):
+    repo = opted
+    fake_compiler(monkeypatch, present=False)
+    point_files_at(monkeypatch, tmp_path, present=False)
+    monkeypatch.setattr(toolchain.sys, "platform", "linux")
+    monkeypatch.setattr(toolchain.shutil, "which", lambda _: "apt-get")
+    calls = []
+    monkeypatch.setattr(toolchain, "checked", lambda _repo, argv: calls.append(argv))
+    toolchain.install(repo, system=True)
+    assert calls[0][-2:] == ["apt-get", "update"]
+    assert calls[1][-4:] == [
+        "--no-install-recommends",
+        "gcc-arm-none-eabi",
+        "libnewlib-arm-none-eabi",
+        "libstdc++-arm-none-eabi-newlib",
+    ]
+
+
+def test_tool_run_refuses_a_file_entry(opted, monkeypatch, tmp_path):
+    repo = opted
+    point_files_at(monkeypatch, tmp_path, present=True)
+    with pytest.raises(CannotRunError, match="a file entry cannot be run"):
+        toolchain.run_tool(repo, "arm-none-eabi-newlib", [])

@@ -460,7 +460,11 @@ def validate(raw):
     if "family" in config:
         config["family"] = relative(config["family"], "family")
     house = config.setdefault("house", {})
-    keys(house, {"platform", "languages", "licence", "repository"}, "house")
+    keys(
+        house,
+        {"platform", "languages", "licence", "repository", "toolchains"},
+        "house",
+    )
     house["platform"] = relative(
         house.setdefault("platform", "platform"),
         "house.platform",
@@ -469,6 +473,7 @@ def validate(raw):
     if set(languages) - SUPPORTED:
         problem("house.languages", f"supported providers: {sorted(SUPPORTED)}")
     text(house.setdefault("licence", "MIT"), "house.licence")
+    strings(house.setdefault("toolchains", []), "house.toolchains")
     if "repository" in house and not URL.fullmatch(
         text(house["repository"], "house.repository"),
     ):
@@ -510,6 +515,22 @@ def beneath(base, own, key=""):
     return own
 
 
+def known_toolchains(root, config):
+    """Refuse an opt-in no `toolchains.toml` entry declares (AR-26)."""
+    house = config["house"]
+    if not house["toolchains"]:
+        return
+    manifest = tomllib.loads(read(root / house["platform"] / "toolchains.toml"))
+    declared = {
+        entry["toolchain"]
+        for entry in manifest.get("tools", {}).values()
+        if isinstance(entry, dict) and isinstance(entry.get("toolchain"), str)
+    }
+    for name in house["toolchains"]:
+        if name not in declared:
+            problem("house.toolchains", f"unknown toolchain {name!r}")
+
+
 def load(root: Path):
     try:
         raw = tomllib.loads(read(root / "house.toml"))
@@ -535,6 +556,7 @@ def load(root: Path):
                         origins[row[module_key].split(":")[0]] = str(family)
             raw = beneath(inherited, raw)
         config = validate(raw)
+        known_toolchains(root, config)
         config["_family_modules"] = origins
     except tomllib.TOMLDecodeError as error:
         raise CannotRunError(f"cannot parse configuration: {error}") from error

@@ -205,6 +205,14 @@ def test_sync_renders_the_covered_workflow(repo):
     assert Path(WORKFLOW) not in repo.tracked()
 
 
+@pytest.mark.parametrize("languages", [["python"], ["cxx"], ["python", "cxx"]])
+def test_cross_toolchain_opt_in_leaves_the_workflow_unchanged(repo, languages):
+    repo.config["house"]["languages"] = languages
+    plain = render(repo)
+    repo.config["house"]["toolchains"] = ["arm-none-eabi"]
+    assert render(repo) == plain
+
+
 def test_distinct_custom_groups_keep_distinct_jobs(repo):
     repo.config["groups"].update({"source-lint": ["lint"], "source_lint": ["lint"]})
     jobs = model(repo)["jobs"]

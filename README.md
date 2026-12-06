@@ -126,8 +126,8 @@ additional gate lists. `[sync]` selects `files`, structured `overlay` data and
 explicit scalar `replace` lists. `[ci]` selects `container`, `container_user`,
 `skip`, `require` and `axes`; see [generated CI](#generated-ci). `[context]`
 registers `config_directories`; see [context](#agent-conveniences). `[house]`
-declares `platform`, `languages`, `licence` and `repository`. A family file
-cannot set `house.repository`.
+declares `platform`, `languages`, `licence`, `repository` and `toolchains`. A
+family file cannot set `house.repository` or `house.toolchains`.
 
 ### Suppression budget
 
@@ -244,8 +244,10 @@ compile database at the root and discovers clang-tidy configuration in each
 source directory. Its temporary dependency file is closed before the compiler
 runs. A header that no unit includes fails the gate; an included header is also
 checked as a main file. Profiles may supply `HOUSE_CLANG_TIDY_ARGS` as a JSON
-string array in `env`, alongside compiler environment variables. No cross
-compiler, target or SDK is assumed by House.
+string array in `env`, alongside compiler environment variables. House assumes
+no cross compiler unless a repository opts in to a declared toolchain (see
+[tool preparation](#tool-preparation-and-scaffolding)), and assumes no target or
+SDK.
 
 C++ formatter/analyser major versions come from `config/.clang-version`; Ruff's
 exact version comes from `config/ruff.toml`. Missing or mismatched tools return
@@ -318,7 +320,21 @@ indexed file names a configuration directory by its name, never by path;
 `tests`, `platform-tests` and `online` profiles. Version references point to the
 configuration that owns each pin. Python packages stay in `.house/toolchain/`;
 compatible existing tools are reused. Runtime commands need no installed House
-package. These are explicit installation commands:
+package.
+
+A repository opts in to a declared cross toolchain with `toolchains = [...]`
+under `[house]` in `house.toml`; the default is empty, and a name that no
+`toolchains.toml` entry declares makes `house.toml` malformed (exit 2). An entry
+with `toolchain = "<name>"` is selected only by that opt-in, never by providers
+or profiles, so it takes neither. An entry declares one of `executable` and
+`file`. A `file` entry is an absolute path that the entry's `apt` package
+installs; it is present when the file exists, declares no version and cannot be
+run by `toolchain run`. House declares `arm-none-eabi`: the compiler
+`arm-none-eabi-gcc` (version 14 or later), the newlib C library
+(`arm-none-eabi-newlib`) and the newlib C++ library
+(`arm-none-eabi-libstdcxx`). `doctor` reports each selected entry by name. The
+generated CI step installs every selected tool, so an opted-in repository needs
+no workflow change. These are explicit installation commands:
 
 ```text
 python3 dev.py toolchain doctor

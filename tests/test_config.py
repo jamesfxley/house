@@ -117,3 +117,36 @@ matrix = { mode = ["fast", "safe"] }
 def test_contract_is_an_unknown_key():
     with pytest.raises(CannotRunError, match=r"house: unknown keys \['contract'\]"):
         validate({"house": {"contract": "0.1"}})
+
+
+def test_toolchain_opt_in_defaults_to_empty_and_is_a_list_of_names():
+    assert validate({})["house"]["toolchains"] == []
+    assert validate({"house": {"toolchains": ["a"]}})["house"]["toolchains"] == ["a"]
+    for value in ("a", [1], ["a", "a"]):
+        with pytest.raises(CannotRunError, match=r"house\.toolchains"):
+            validate({"house": {"toolchains": value}})
+
+
+def test_family_file_cannot_set_toolchains(tmp_path):
+    (tmp_path / "infra").mkdir()
+    (tmp_path / "infra/family.toml").write_text(
+        '[house]\ntoolchains = ["arm-none-eabi"]\n',
+    )
+    (tmp_path / "house.toml").write_text('family = "infra"\n')
+    with pytest.raises(CannotRunError, match=r"family\.toml\.house"):
+        load(tmp_path)
+
+
+def test_unknown_toolchain_name_makes_house_toml_malformed(tmp_path):
+    (tmp_path / "toolchains.toml").write_text(
+        '[tools.cross]\ntoolchain = "known"\nfile = "/x"\napt = "x"\n',
+    )
+    (tmp_path / "house.toml").write_text(
+        '[house]\nplatform = "."\ntoolchains = ["known"]\n',
+    )
+    assert load(tmp_path)["house"]["toolchains"] == ["known"]
+    (tmp_path / "house.toml").write_text(
+        '[house]\nplatform = "."\ntoolchains = ["known", "no-such"]\n',
+    )
+    with pytest.raises(CannotRunError, match=r"house\.toolchains.*'no-such'"):
+        load(tmp_path)

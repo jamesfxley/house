@@ -235,6 +235,13 @@ status, and a named program the build did not produce fails with that name.
 With no key nothing runs. Programs of every tree other than `host` are built and
 never run, because cross-compiled executables cannot run on the host.
 
+House supplies no CMake toolchain file or tree profile for a cross target. A
+repository supplies its own toolchain file and tree profile. It may opt in to
+the `arm-none-eabi` toolchain with `toolchains = ["arm-none-eabi"]` under
+`[house]`, so that `toolchain install` and `doctor` provide and check the
+compiler and the newlib libraries (see the
+[root README](../README.md#tool-preparation-and-scaffolding)).
+
 A package may declare further cases under `consumer_cases`. Each case installs the
 producer with its own arguments, relocates the prefix and configures a consumer
 from an indexed source, so a setting that changes what the installed package
