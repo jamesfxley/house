@@ -24,8 +24,8 @@ exists, read it. Do not copy those notes into shared content.
   template on its default branch, in order; a heading that does not apply says
   so.
 - Under the standard, follow
-  [EN-07](../standard/engineering/07-version-control.md) for branches, commit
-  subjects and issue titles. Follow the local policy for commit bodies.
+  EN-07 (`standard/engineering/07-version-control.md` in House) for branches,
+  commit subjects and issue titles. Follow the local policy for commit bodies.
 
 ## Blocked calls
 
