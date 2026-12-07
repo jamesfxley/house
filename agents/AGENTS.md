@@ -46,7 +46,8 @@ Done means the applicable gates ran against the final state (EN-01.8). Report
 the commands and what they printed. Name unavailable or unrun gates and the
 missing evidence; they are not passes. Review the final diff with the pinned
 review guide, fix introduced findings and record remaining work before commit.
-There is no review ledger or required reviewer subagent.
+House requires no review ledger or reviewer subagent. A local workflow may add
+an independent review.
 
 Load the engineering guide for every language, and the applicable language,
 testing and build guides when entering that area. A language without a guide
