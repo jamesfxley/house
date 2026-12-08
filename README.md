@@ -346,6 +346,18 @@ The platform-tests profile includes tools used by House's C++ fixtures. A family
 with Python tests uses `--profile tests` instead. Missing native prerequisites
 are reported; install them explicitly and rerun. `--system` explicitly permits
 APT installation on Linux. It never installs native packages on Windows.
+`--apt-cache DIR` keeps apt's downloaded archives in `DIR/archives` and its
+package lists in `DIR/lists`: archives already there are not fetched again, and
+when `DIR/lists` holds lists `apt-get update` is skipped, then run after all if
+the install fails. With `--apt-cache`, `apt-get update` writes the cache's
+lists, not `/var/lib/apt/lists`; a `prepare` command or gate that runs apt
+itself must run its own `apt-get update`. `--group GROUP` selects the tools for
+one CI group: an opted-in cross toolchain is left out when the group has no gate
+that may compile a tree, that is, no gate beyond `api-docs`, `commits`, `deviations`,
+`doc-links`, `format`, `spdx` and `synced-files`. `toolchain packages` prints the
+top-level apt packages that `install --system` would install, not every archive
+apt fetches for them, or with `--hash` their SHA-256, empty when none is
+missing. A generated job with `prepare` commands passes no `--group`.
 Neither command installs `uvx` or edits PATH. `doctor --hooks` limits inspection
 to installed Git hooks when language prerequisites are not available.
 
@@ -394,8 +406,15 @@ their obligations. `[ci].require` adds matrices and `schedule = "weekly"`.
 Weekly jobs run on schedule or dispatch; other groups run on pushes to `main`,
 pull requests and dispatches. A push to another branch or a tag runs no checks;
 a branch's pull request does. Checkout uses an immutable action pin, recursive
-submodules and full history. Preparation installs declared tools; owned Python
-tests also run in the standards job with warnings as errors.
+submodules and full history. Preparation installs declared tools for the job's
+group; before it, the job restores `~/.cache/house-apt` with
+`actions/cache/restore`, keyed by the runner image, the ISO week and a digest of
+the apt packages to install, and after it saves that directory with
+`actions/cache/save` on a miss. A job that fetches packages does so once per
+runner label, cache scope and ISO week; concurrent first runs each fetch. An
+entry is restored only during its ISO week, so a stale entry stops being used
+within a week. Owned Python tests also run in the standards job with warnings
+as errors.
 
 Every matrix axis reaches the check as `HOUSE_MATRIX_<UPPERCASE_AXIS>`. A
 matrix may also hold a GitHub `include` list of tables of strings; it is copied

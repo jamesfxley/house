@@ -58,10 +58,12 @@ CI renders applicable group metadata and declared matrices without parsing YAML.
 The synced-files check compares exact bytes. Registry creation is delayed until
 rendering so individual gate imports do not initialise the registry recursively.
 Tool preparation reads version references from the pinned manifest and keeps
-Python packages private. The `init` command uses a clean committed local source.
-It stages LF attributes before other files, then renders and commits the
-selected scaffold. The `doctor` command reads hook and tool state without
-installing prerequisites.
+Python packages private. Native installation can keep apt's archives and lists in
+a directory that generated CI restores and saves, and a group's install leaves
+out cross toolchains when none of its gates compiles. The `init` command uses a
+clean committed local source. It stages LF attributes before other files, then
+renders and commits the selected scaffold. The `doctor` command reads hook and
+tool state without installing prerequisites.
 
 Optional family configuration merges beneath repository choices. Family gate
 and tree modules import from that pinned directory through the existing public

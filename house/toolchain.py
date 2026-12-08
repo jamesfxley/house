@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 """Prepare declared tools privately; native package installs are explicit (AR-11)."""
 
+import hashlib
 import os
 import re
 import shutil
@@ -14,6 +15,20 @@ from house.core import CannotRunError, read
 from house.tools import diagnostic, platform, run, warning
 
 PROFILES = ("tests", "platform-tests", "online")
+# Built-in gates that configure or compile no tree, so a cross toolchain is
+# unnecessary for a group made only of them. Any other gate, including a
+# repository's own, is taken to need the opted-in toolchains.
+UNCOMPILING_GATES = frozenset(
+    {
+        "api-docs",
+        "commits",
+        "deviations",
+        "doc-links",
+        "format",
+        "spdx",
+        "synced-files",
+    },
+)
 
 
 def environment(repo):
@@ -116,7 +131,8 @@ def manifest(repo):
     return content["tools"]
 
 
-def declarations(repo, profiles=()):
+def declarations(repo, profiles=(), *, cross=True):
+    """Return the selected entries; `cross=False` leaves out opted-in toolchains."""
     unknown = set(profiles) - set(PROFILES)
     if unknown:
         raise CannotRunError(
@@ -126,7 +142,7 @@ def declarations(repo, profiles=()):
     opted = set(repo.config["house"]["toolchains"])
     for name, entry in manifest(repo).items():
         if "toolchain" in entry:
-            chosen = entry["toolchain"] in opted
+            chosen = cross and entry["toolchain"] in opted
         else:
             chosen = bool(
                 set(entry.get("providers", []))
@@ -188,10 +204,10 @@ def inspect(repo, name, entry):
     return found, f"{name} {match[1]}: {found}"
 
 
-def doctor(repo, profiles=()):
+def doctor(repo, profiles=(), *, cross=True):
     messages = []
     missing = False
-    for name, entry in declarations(repo, profiles).items():
+    for name, entry in declarations(repo, profiles, cross=cross).items():
         found, message = inspect(repo, name, entry)
         missing |= not found
         messages.append(message)
@@ -199,18 +215,105 @@ def doctor(repo, profiles=()):
 
 
 def checked(repo, argv):
-    done = run(argv, repo.root)
-    print(diagnostic(done))
-    if done.returncode or warning(diagnostic(done)):
+    if not attempted(repo, argv):
         raise CannotRunError(f"tool preparation failed: {argv[0]}")
 
 
-def native_packages(repo, entries, *, system=False):
-    missing = [
+def attempted(repo, argv):
+    """Run `argv`; return whether it exited zero, and raise on a warning."""
+    done = run(argv, repo.root)
+    print(diagnostic(done))
+    if warning(diagnostic(done)):
+        raise CannotRunError(f"tool preparation failed: {argv[0]}")
+    return not done.returncode
+
+
+def missing_entries(repo, entries):
+    return [
         (name, entry)
         for name, entry in entries.items()
         if "package" not in entry and not inspect(repo, name, entry)[0]
     ]
+
+
+def apt_packages(missing):
+    """Return the sorted apt packages that install the missing entries."""
+    return sorted(
+        {
+            entry["apt"].format(version=entry.get("version", ""))
+            for _, entry in missing
+        },
+    )
+
+
+def packages(repo, profiles=(), *, cross=True, digest=False):
+    """List the apt packages `install --system` would install, or their digest.
+
+    The digest is empty when nothing is missing, so that a CI cache key exists
+    only for a job that downloads packages.
+    """
+    entries = declarations(repo, profiles, cross=cross)
+    names = apt_packages(missing_entries(repo, entries))
+    if not digest:
+        return Result.ok("\n".join(names))
+    return Result.ok(
+        hashlib.sha256("\n".join(names).encode()).hexdigest() if names else "",
+    )
+
+
+def apt_options(cache):
+    if cache is None:
+        return []
+    return [
+        "-o",
+        f"Dir::Cache::archives={cache / 'archives'}",
+        "-o",
+        f"Dir::State::lists={cache / 'lists'}",
+    ]
+
+
+def lists_cached(cache):
+    """Report whether `cache` holds package lists; apt names them `host_path`.
+
+    The directory also holds `lock` and `partial/`, which are not lists.
+    """
+    lists = cache / "lists"
+    return lists.is_dir() and any(
+        item.is_file() and "_" in item.name for item in lists.iterdir()
+    )
+
+
+def apt_install(repo, prefix, packages, cache):
+    options = apt_options(cache)
+    update = [*prefix, "apt-get", *options, "update"]
+    install = [
+        *prefix,
+        "apt-get",
+        *options,
+        "install",
+        "--yes",
+        "--no-install-recommends",
+        *packages,
+    ]
+    if cache is not None:
+        for directory in ("archives", "lists"):
+            (cache / directory).mkdir(parents=True, exist_ok=True)
+    if cache is None or not lists_cached(cache):
+        checked(repo, update)
+        checked(repo, install)
+        return
+    # Lists restored with the archives resolve the same versions the archives
+    # hold. A stale list, or an image whose installed set has moved, fails the
+    # install; the retry refreshes the lists and downloads what is missing. A
+    # warning is not a stale list and fails at once.
+    if not attempted(repo, install):
+        print("install from cached package lists failed; running apt-get update")
+        checked(repo, update)
+        checked(repo, install)
+
+
+def native_packages(repo, entries, *, system=False, cache=None):
+    missing = missing_entries(repo, entries)
     if not missing:
         return
     if not system or sys.platform != "linux" or not shutil.which("apt-get"):
@@ -221,22 +324,12 @@ def native_packages(repo, entries, *, system=False):
             + "; install them explicitly, then rerun toolchain install",
         )
     prefix = [] if hasattr(os, "geteuid") and os.geteuid() == 0 else ["sudo"]
-    packages = sorted(
-        {
-            entry["apt"].format(version=entry.get("version", ""))
-            for _, entry in missing
-        },
-    )
-    checked(repo, [*prefix, "apt-get", "update"])
-    checked(
-        repo,
-        [*prefix, "apt-get", "install", "--yes", "--no-install-recommends", *packages],
-    )
+    apt_install(repo, prefix, apt_packages(missing), cache)
 
 
-def install(repo, profiles=(), *, system=False):
-    entries = declarations(repo, profiles)
-    native_packages(repo, entries, system=system)
+def install(repo, profiles=(), *, system=False, cache=None, cross=True):
+    entries = declarations(repo, profiles, cross=cross)
+    native_packages(repo, entries, system=system, cache=cache)
     packages = [
         entry["package"] + "==" + entry["version"]
         for name, entry in entries.items()
@@ -259,7 +352,7 @@ def install(repo, profiles=(), *, system=False):
                 *packages,
             ],
         )
-    return doctor(repo, profiles)
+    return doctor(repo, profiles, cross=cross)
 
 
 def run_tool(repo, name, args):

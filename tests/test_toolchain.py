@@ -343,9 +343,11 @@ def fake_compiler(monkeypatch, present=True):
 def point_files_at(monkeypatch, directory, present):
     real = toolchain.declarations
 
-    def declarations(repo, profiles=()):
-        entries = real(repo, profiles)
+    def declarations(repo, profiles=(), **options):
+        entries = real(repo, profiles, **options)
         for name in ("arm-none-eabi-newlib", "arm-none-eabi-libstdcxx"):
+            if name not in entries:
+                continue
             target = directory / (name + ".a")
             if present:
                 target.write_text("")

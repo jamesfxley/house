@@ -217,6 +217,25 @@ reported by `doctor` by entry name, shall be installed by
 `toolchain install --system` with the other missing packages and shall be refused
 by `toolchain run`. The generated workflow shall not depend on the opt-in.
 
+**AR-27** — Generated CI shall cache apt packages for tool preparation. Each job
+shall resolve a key with `toolchain packages --hash`, the SHA-256 of the apt
+packages that `toolchain install --system` would install, empty when none is
+missing; restore `~/.cache/house-apt` with `actions/cache/restore`, keyed by the
+runner image, the ISO week (`date -u +%G-W%V`) and that digest, before
+preparation; and, only when the key is not empty and the restore was not an
+exact hit, save it with `actions/cache/save` after preparation. An entry is
+therefore restored only during its ISO week, so a stale entry stops being used
+within a week. Both actions shall use the approved immutable commit.
+`toolchain install --apt-cache DIR` shall pass `Dir::Cache::archives=DIR/archives`
+and `Dir::State::lists=DIR/lists` to `apt-get`; without it the commands shall be
+unchanged. When `DIR/lists` holds package lists, install shall skip
+`apt-get update`, and shall run `update` and install again if the first install
+fails. A warning in tool output shall still fail preparation. With
+`--group GROUP`, install and `packages` shall leave out the entries that a
+`toolchain` field selects unless the group has an applicable gate other than
+`api-docs`, `commits`, `deviations`, `doc-links`, `format`, `spdx` and
+`synced-files`; a group with `prepare` commands shall select every tool.
+
 ## Traceability matrix
 
 The rows name the tests and the criteria below.
@@ -248,6 +267,7 @@ The rows name the tests and the criteria below.
 | AR-24 | `test_configure_only_merges_databases_without_build_evidence` and `test_configure_only_replaces_earlier_build_evidence` check the merged database, absent build outputs, incomplete evidence and a passing lint. |
 | AR-25 | `test_cmake_context.py` configures real projects: the first context wins and records the properties, with the bare commit as `HOUSE_CXX_REVISION` for clean, dirty and unversioned roots; compatible older pins reuse it; a different major or 0.x minor, a newer request, a malformed version and empty arguments fail naming both pins; overrides report clean, dirty and unversioned state, including a dirty root at the pinned commit; a selected root that is not the loaded House module, or a second copy loaded beside it, fails naming both directories; before `project()` the source directory names the caller; dependencies declare once, whatever the name's case, with a later pin reported, accept 40- and 64-digit IDs, refuse malformed IDs, missing or extra arguments and CMake before 3.16, report and populate a source override, and fetch a repository that has a submodule without the submodule under each combination of includer minimum version (3.10, 3.24 and 3.30, which selects direct population) and CMP0097 setting; install propagation follows the option; the bootstrap prefers a parent context, then `infra`, then a fetch of the pinned commit rather than the repository head, without submodules, and refuses a pin newer than the parent. `test_bootstrap.py` checks the rendered pin, version and repository, the opt-in, `sync --check` and `synced-files` drift and tracking, stale pins and versions, the version read from the pinned commit and not the working tree, and the refusals of a missing pinned commit, unsafe platform, malformed version and repository; `test_cmake_context.py` also configures the bootstrap with a chosen root at, above and with a missing, malformed or misplaced version (checkout and fetch), and with a parent's root left unchecked; `test_cmake.py` checks that both modules define only, apart from one internal property. `test_cmake_context.py` also checks that `house_context.cmake` refuses to load alone, that a House copy inside another repository and a symlinked root are reported correctly, malformed context revisions, empty `house_cxx_make_available` and `house_cxx_propagate_install` calls, that propagation leaks no variables, that the bootstrap leaves none and cannot collide with a parent dependency named `house`, and the accepted and failing `pyproject.toml` forms, including CRLF and semicolons. `test_bootstrap.py` checks the refused repository URL forms. |
 | AR-26 | `test_toolchain.py` selects the three `arm-none-eabi` entries only with the opt-in, whatever the languages and profiles; names their package files and packages; refuses an entry with both or neither of `executable` and `file`, a `toolchain` entry with providers or profiles, a relative `file`, a `file` entry with a version or package and one without `apt`; reports present and missing cross entries by name from `doctor`; names missing file entries without `--system` and installs their packages with it; and refuses `toolchain run` of a file entry. `test_config.py` checks the default, the list form, the refusal in a family file and the unknown name. `test_workflow.py` renders the same workflow with and without the opt-in. |
+| AR-27 | `test_apt_cache.py` renders the pinned restore and save steps, the key of runner image, ISO week and package digest, run as a shell script to give a key with the week and an empty key for an empty digest, and the save condition that excludes an exact hit; checks that the digest follows the package list and pinned versions and is empty when nothing is missing; checks the `apt-get` arguments with and without the cache directory, the skipped `update` for cached lists and the update and retry after a failed install; checks that a warning in the first install from cached lists fails at once, with no update and no second install, and that a warning still fails preparation; selects cross entries by the gates of a group, with a repository gate and `prepare` selecting them; and checks through `toolchain_command` that `--group` selects the packages and digest and that `--apt-cache` reaches install expanded and absolute. |
 
 ### AR-1 verification
 

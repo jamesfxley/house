@@ -53,12 +53,13 @@ def test_steps_follow_tool_preparation_in_the_selected_group_only(repo):
     declare(repo, PREPARE)
     jobs = model(repo)["jobs"]
     names = [step.get("name") for step in jobs["check_standards"]["steps"]]
-    assert names[1:4] == [
+    assert names[3:7] == [
         "Prepare declared tools",
+        "Save apt packages",
         "Prepare standards input 1",
         "Check standards",
     ]
-    assert jobs["check_standards"]["steps"][2]["run"] == PREPARE[0]
+    assert jobs["check_standards"]["steps"][5]["run"] == PREPARE[0]
     for name, job in jobs.items():
         if name != "check_standards":
             assert all(
@@ -108,7 +109,7 @@ prepare = ["python3 dev.py build", "python3 dev.py gate build-warnings"]
     )
     inherited = Repo(repo.root, load(repo.root))
     steps = model(inherited)["jobs"]["check_lint"]["steps"]
-    assert steps[2:4] == [
+    assert steps[5:7] == [
         {"name": "Prepare lint input 1", "run": "python3 dev.py build"},
         {"name": "Prepare lint input 2", "run": "python3 dev.py gate build-warnings"},
     ]
@@ -121,7 +122,7 @@ prepare = ["python3 local.py build"]
     )
     overridden = Repo(repo.root, load(repo.root))
     steps = model(overridden)["jobs"]["check_lint"]["steps"]
-    assert steps[2:4] == [
+    assert steps[5:7] == [
         {"name": "Prepare lint input 1", "run": "python3 local.py build"},
         {"name": "Check lint", "run": "python3 dev.py check --ci --group lint"},
     ]
