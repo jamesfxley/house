@@ -3,12 +3,22 @@
 
 import importlib
 import json
+import shlex
 
 from house.core import CannotRunError, read
 from house.gates.lint import selections
 
 CHECKOUT = "actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8"
 WORKFLOW = ".github/workflows/ci.yml"
+RUNNER = "ubuntu-26.04"
+# actions/cache v6.1.0.
+RESTORE = "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
+SAVE = "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
+# The home directory, not the checkout: actions/cache and the shell both expand ~.
+APT_CACHE = "~/.cache/house-apt"
+# Only archives and lists are saved: apt also leaves `lock` files and `partial/`
+# directories that the runner user cannot read.
+APT_PATHS = APT_CACHE + "/archives/*.deb\n" + APT_CACHE + "/lists/*_*"
 
 
 def container(repo):
@@ -118,11 +128,41 @@ def job(repo, group, requirement, image):
         and test_files(repo)
     )
     profile = "platform-tests" if repo.config["house"]["platform"] == "." else "tests"
-    install = "python3 dev.py toolchain install --system"
+    selection = ""
     if has_tests:
-        install += " --profile " + profile
+        selection += " --profile " + profile
     elif group == "online":
-        install += " --profile online"
+        selection += " --profile online"
+    # A group's prepare commands are opaque and may build, so they select every tool.
+    if "prepare" not in requirement:
+        selection += " --group " + shlex.quote(group)
+    install = (
+        "python3 dev.py toolchain install --system --apt-cache "
+        + APT_CACHE
+        + selection
+    )
+    # The key is empty when no package is missing, which leaves the cache unused.
+    # A plain assignment fails the step under the runner's `bash -e` when the
+    # command fails; a substitution inside echo would hide the failure. The ISO
+    # week in the key replaces a stale entry within a week.
+    resolve = {
+        "name": "Resolve tool packages",
+        "id": "apt",
+        "run": "\n".join(
+            [
+                "digest=$(python3 dev.py toolchain packages --hash"
+                + selection
+                + ")",
+                "week=$(date -u +%G-W%V)",
+                'key=""',
+                'if [ -n "$digest" ]; then key="apt-' + RUNNER + '-$week-$digest"; fi',
+                'echo "key=$key" >> "$GITHUB_OUTPUT"',
+            ],
+        ),
+    }
+    wanted = "steps.apt.outputs.key != ''"
+    missed = wanted + " && steps.apt-cache.outputs.cache-hit != 'true'"
+    key = "${{ steps.apt.outputs.key }}"
     steps = [
         {
             "uses": CHECKOUT,
@@ -132,7 +172,21 @@ def job(repo, group, requirement, image):
                 "persist-credentials": False,
             },
         },
+        resolve,
+        {
+            "name": "Restore apt packages",
+            "id": "apt-cache",
+            "if": "${{ " + wanted + " }}",
+            "uses": RESTORE,
+            "with": {"path": APT_PATHS, "key": key},
+        },
         {"name": "Prepare declared tools", "run": install},
+        {
+            "name": "Save apt packages",
+            "if": "${{ " + missed + " }}",
+            "uses": SAVE,
+            "with": {"path": APT_PATHS, "key": key},
+        },
         *(
             {"name": f"Prepare {group} input {number}", "run": command}
             for number, command in enumerate(requirement.get("prepare", []), 1)
@@ -147,7 +201,7 @@ def job(repo, group, requirement, image):
             },
         )
     value = {
-        "runs-on": "ubuntu-26.04",
+        "runs-on": RUNNER,
         "if": (
             ("${{ github.event_name == 'schedule' || "
                 "github.event_name == 'workflow_dispatch' || "

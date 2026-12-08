@@ -83,13 +83,20 @@ def infrastructure_parsers(commands):
     scaffolding.add_argument("--platform-path")
     chain = commands.add_parser("toolchain", help="prepare or inspect declared tools")
     chain_commands = chain.add_subparsers(dest="action", required=True)
-    for action in ("install", "doctor"):
+    for action in ("install", "doctor", "packages"):
         task = chain_commands.add_parser(action)
         task.add_argument(
             "--profile", action="append", choices=toolchain.PROFILES, default=[],
         )
+        if action != "doctor":
+            task.add_argument("--group", help="select tools for one CI group")
         if action == "install":
             task.add_argument("--system", action="store_true")
+            task.add_argument(
+                "--apt-cache", type=Path, help="directory for apt archives and lists",
+            )
+        if action == "packages":
+            task.add_argument("--hash", action="store_true", dest="digest")
     execution = chain_commands.add_parser("run")
     execution.add_argument("tool")
     execution.add_argument("args", nargs=argparse.REMAINDER)
@@ -173,6 +180,17 @@ def runner(repo: Repo):
     return Runner(repo, [*builtin(repo), *local_gates(repo)])
 
 
+def compiles(repo, group):
+    """Report whether `group` runs a gate that may need a cross toolchain.
+
+    Without a group every gate may run, so the answer is yes.
+    """
+    if group is None:
+        return True
+    gates = runner(repo).applicable_gates((group,))
+    return any(gate.name not in toolchain.UNCOMPILING_GATES for gate in gates)
+
+
 def display(entries):
     for entry in entries:
         print(
@@ -231,6 +249,24 @@ def doctor_command(repo, args):
     return 1 if 1 in codes else 2 if 2 in codes else 0
 
 
+def toolchain_command(repo, args):
+    if args.action == "run":
+        return toolchain.run_tool(repo, args.tool, args.args)
+    if args.action == "doctor":
+        return report(toolchain.doctor(repo, args.profile))
+    cross = compiles(repo, args.group)
+    if args.action == "packages":
+        return report(
+            toolchain.packages(repo, args.profile, cross=cross, digest=args.digest),
+        )
+    cache = args.apt_cache and args.apt_cache.expanduser().resolve()
+    return report(
+        toolchain.install(
+            repo, args.profile, system=args.system, cache=cache, cross=cross,
+        ),
+    )
+
+
 def infrastructure_command(repo, args):
     if args.command == "init":
         return report(
@@ -245,11 +281,7 @@ def infrastructure_command(repo, args):
             ),
         )
     if args.command == "toolchain":
-        if args.action == "run":
-            return toolchain.run_tool(repo, args.tool, args.args)
-        if args.action == "install":
-            return report(toolchain.install(repo, args.profile, system=args.system))
-        return report(toolchain.doctor(repo, args.profile))
+        return toolchain_command(repo, args)
     if args.command == "doctor":
         return doctor_command(repo, args)
     return None

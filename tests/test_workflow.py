@@ -159,12 +159,12 @@ def test_tests_are_owned_and_python_only(repo, write):
     write("tests/test_sample.py", "# Synthetic tests\n")
     steps = model(repo)["jobs"]["check_standards"]["steps"]
     assert steps[-1]["run"] == "python3 dev.py toolchain run pytest -W error"
-    assert "--profile platform-tests" in steps[1]["run"]
+    assert "--profile platform-tests" in steps[3]["run"]
     repo.config["house"]["platform"] = "platform"
     steps = model(repo)["jobs"]["check_standards"]["steps"]
-    assert "--profile tests" in steps[1]["run"]
+    assert "--profile tests" in steps[3]["run"]
     git(repo.root, "rm", "--cached", "tests/test_sample.py")
-    assert len(model(repo)["jobs"]["check_standards"]["steps"]) == 3
+    assert len(model(repo)["jobs"]["check_standards"]["steps"]) == 6
 
 
 @pytest.mark.parametrize(
