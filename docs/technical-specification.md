@@ -68,7 +68,13 @@ Recursive pins and full history shall be checked out. Scheduled
 online work shall have its own concurrency group; matrix values reach profiles
 through HOUSE_MATRIX variables, with build type and C++ compiler mapping; a
 matrix axis may name a CMake cache variable that every tree's configure sets from
-its HOUSE_MATRIX variable.
+its HOUSE_MATRIX variable. A constant axis shall reach the job as a literal
+HOUSE_MATRIX variable in the job environment and not as a matrix axis. A
+constant axis is a list axis with one value in a matrix without `include`, or a
+key that every entry of an `include`-only matrix sets alike, unless moving those
+keys would leave an entry empty in a matrix of more than one entry. A matrix
+with `include` beside list axes has no constant axis. A job whose matrix keeps
+no axis shall render without a strategy.
 
 **AR-11** — Tool preparation uses the pinned manifest, reuses compatible tools,
 keeps Python packages in an ignored private environment without pip's user cache,
@@ -153,7 +159,8 @@ for `thread`. GoogleTest shall be refused for every value other than `OFF` until
 sanitizer flags are in scope. A profile with the same declared name is refused.
 
 **AR-23** — A ci.require matrix may hold an `include` list of nonempty tables of
-nonempty strings with axis keys; it shall be rendered unchanged, and each key
+nonempty strings with axis keys; it shall be rendered unchanged apart from the
+constant axes AR-10 moves into the job environment, and each key
 shall reach the job as a HOUSE_MATRIX variable. Any other include value shall be
 refused. In a matrix with `include`, a cell without `compiler` shall get empty
 CC and CXX, and an empty BUILD_TYPE shall configure as if unset. A set
@@ -554,6 +561,16 @@ The rows name the tests and the criteria below.
 - `test_workflow.py`:
   `test_push_runs_only_on_main_and_other_events_are_unchanged`;
   push triggers name only `main`.
+- `test_workflow.py`:
+  `test_a_list_axis_with_one_value_renders_as_job_env`,
+  `test_a_matrix_of_constant_axes_renders_one_job`,
+  `test_a_constant_include_compiler_selects_its_tools`,
+  `test_a_key_every_include_entry_sets_alike_renders_as_job_env`,
+  `test_an_include_matrix_whose_constants_cannot_move_safely_keeps_every_axis` and
+  `test_a_single_include_entry_renders_as_one_job`;
+  constant axes reach the job as literal variables, with literal BUILD_TYPE,
+  CC and CXX, and a matrix in which moving its constant axes would change the
+  cells, or whose entries are identical, keeps every axis.
 
 ### AR-11 verification
 

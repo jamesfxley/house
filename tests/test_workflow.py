@@ -19,6 +19,7 @@ from house.workflow import (
     SAVE,
     TIDY_CACHE,
     WORKFLOW,
+    constant_axes,
     matrix_environment,
     model,
     render,
@@ -492,7 +493,8 @@ def test_python_lint_drops_tree_values_and_refuses_unknown_ones(repo):
         {"group": "lint", "matrix": {"lint_tree": ["all", "firmware", "fuzz"]}},
     ]
     job = model(repo)["jobs"]["check_lint"]
-    assert job["strategy"]["matrix"] == {"lint_tree": ["all"]}
+    assert "strategy" not in job
+    assert job["env"] == {"HOUSE_MATRIX_LINT_TREE": "all"}
     repo.config["ci"]["require"][0]["matrix"]["lint_tree"].append("other")
     with pytest.raises(CannotRunError, match="names no lint tree: other"):
         model(repo)
@@ -522,8 +524,8 @@ def test_python_lint_drops_a_declared_tree_cell_and_its_axes(repo):
         {"lint_tree": "all"}, {"lint_tree": "firmware", "compiler": "clang"},
     ]}}]
     job = model(repo)["jobs"]["check_lint"]
-    assert job["strategy"]["matrix"] == {"include": [{"lint_tree": "all"}]}
-    assert job["env"] == {"HOUSE_MATRIX_LINT_TREE": "${{ matrix.lint_tree }}"}
+    assert "strategy" not in job
+    assert job["env"] == {"HOUSE_MATRIX_LINT_TREE": "all"}
 
 
 @pytest.mark.parametrize(
@@ -550,7 +552,9 @@ def test_lint_tree_outside_the_lint_group_is_not_checked(repo):
     repo.config["ci"]["require"] = [
         {"group": "build", "matrix": {"lint_tree": ["anything"]}},
     ]
-    assert model(repo)["jobs"]["check_build"]["strategy"]
+    assert model(repo)["jobs"]["check_build"]["env"] == {
+        "HOUSE_MATRIX_LINT_TREE": "anything",
+    }
 
 
 def test_include_keys_join_the_listed_axes(repo):
@@ -592,3 +596,89 @@ def test_an_included_compiler_is_checked_like_a_listed_one(repo):
     repo.config["house"]["languages"] = ["cxx"]
     with pytest.raises(CannotRunError, match="supports gcc and clang"):
         matrix_environment(repo, {"include": [{"compiler": "msvc"}]})
+
+
+def build_job(repo, write, matrix):
+    repo.config["house"]["languages"] = ["cxx"]
+    repo.config["ci"]["require"] = [{"group": "build", "matrix": matrix}]
+    write("config/.clang-version", "20\n")
+    write(WORKFLOW, render(repo))
+    return model(repo)["jobs"]["check_build"]
+
+
+def test_a_list_axis_with_one_value_renders_as_job_env(repo, write):
+    job = build_job(repo, write, {
+        "build_type": ["Debug"],
+        "sanitize": ["address", "thread"],
+        "ssid": ["placeholder"],
+    })
+    assert job["strategy"]["matrix"] == {"sanitize": ["address", "thread"]}
+    assert job["env"] == {
+        "HOUSE_MATRIX_SANITIZE": "${{ matrix.sanitize }}",
+        "HOUSE_MATRIX_BUILD_TYPE": "Debug",
+        "HOUSE_MATRIX_SSID": "placeholder",
+        "BUILD_TYPE": "Debug",
+    }
+
+
+def test_a_matrix_of_constant_axes_renders_one_job(repo, write):
+    job = build_job(repo, write, {"compiler": ["clang"], "profile": ["large"]})
+    assert "strategy" not in job
+    assert job["env"] == {
+        "HOUSE_MATRIX_COMPILER": "clang",
+        "HOUSE_MATRIX_PROFILE": "large",
+        "CC": "clang-20",
+        "CXX": "clang++-20",
+    }
+
+
+@pytest.mark.parametrize(
+    ("compiler", "cc", "cxx"),
+    [("gcc", "gcc", "g++"), ("clang", "clang-20", "clang++-20")],
+)
+def test_a_constant_include_compiler_selects_its_tools(
+    repo, write, compiler, cc, cxx,
+):
+    job = build_job(repo, write, {"include": [
+        {"compiler": compiler, "build_type": "Debug"},
+        {"compiler": compiler, "build_type": "Release"},
+    ]})
+    assert job["strategy"]["matrix"] == {
+        "include": [{"build_type": "Debug"}, {"build_type": "Release"}],
+    }
+    assert (job["env"]["CC"], job["env"]["CXX"]) == (cc, cxx)
+    assert job["env"]["BUILD_TYPE"] == "${{ matrix.build_type }}"
+
+
+def test_a_key_every_include_entry_sets_alike_renders_as_job_env():
+    matrix = {"include": [
+        {"build_type": "Debug", "sanitize": "address", "ssid": "s", "board": "b"},
+        {"build_type": "Release", "sanitize": "thread", "ssid": "s"},
+    ]}
+    assert constant_axes(matrix) == (
+        {"include": [
+            {"build_type": "Debug", "sanitize": "address", "board": "b"},
+            {"build_type": "Release", "sanitize": "thread"},
+        ]},
+        {"ssid": "s"},
+    )
+
+
+@pytest.mark.parametrize(
+    "matrix",
+    [
+        # An entry beside list axes may merge into combinations or add its own.
+        {"profile": ["large"], "include": [{"sanitize": "address"}]},
+        # Moving `lint_tree` would leave the first entry empty.
+        {"include": [{"lint_tree": "all"}, {"lint_tree": "all", "sanitize": "t"}]},
+        # Whether GitHub runs identical entries once or once per entry is undocumented.
+        {"include": [{"lint_tree": "all"}, {"lint_tree": "all"}]},
+    ],
+)
+def test_an_include_matrix_whose_constants_cannot_move_safely_keeps_every_axis(matrix):
+    assert constant_axes(matrix) == (matrix, {})
+
+
+def test_a_single_include_entry_renders_as_one_job():
+    cell = {"lint_tree": "all", "sanitize": "address"}
+    assert constant_axes({"include": [cell]}) == ({}, cell)
