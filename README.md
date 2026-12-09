@@ -433,9 +433,10 @@ and conditions.
 
 Every matrix axis reaches the check as `HOUSE_MATRIX_<UPPERCASE_AXIS>`. A
 matrix may also hold a GitHub `include` list of tables of strings; it is copied
-unchanged, and each key in its entries is an axis. A cell that leaves a key out
-sees it empty: an empty `build_type` leaves the build type unset, and an empty
-`compiler` leaves `CC` and `CXX` empty. One lint job per tree looks like this:
+unchanged apart from the constant keys described below, and each key in its
+entries is an axis. A cell that leaves a key out sees it empty: an empty
+`build_type` leaves the build type unset, and an empty `compiler` leaves `CC`
+and `CXX` empty. One lint job per tree looks like this:
 
 ```toml
 [[ci.require]]
@@ -458,6 +459,14 @@ one family row can serve repositories with different trees; `sync` refuses any
 other name. A lint matrix that sets `lint_tree` in `include` cannot also have a
 list axis, because GitHub merges an include entry into the list combinations it
 matches; give each entry all its values instead.
+
+An axis that every cell sets to one value is written into the job's `env`
+instead of the matrix, so job names show only the values that vary. That covers
+a list axis with one value in a matrix without `include`, and a key that every
+entry of an `include`-only matrix sets alike, unless moving those keys would
+leave an entry empty in a matrix of more than one entry. A matrix with
+`include` beside list axes keeps every axis, because moving one could change
+the cells GitHub derives. A job left without axes runs once, without a matrix.
 
 `build_type` also sets `BUILD_TYPE`; C++ `compiler = ["gcc", "clang"]` sets
 `CC` and `CXX`, using the pinned Clang major. Other axes reach profiles through

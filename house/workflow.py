@@ -53,15 +53,58 @@ def matrix_values(matrix):
     return values
 
 
-def matrix_environment(repo, matrix):
+def constant_axes(matrix):
+    """Split a matrix into the axes that vary and those every cell sets alike.
+
+    A list axis with one value, in a matrix without `include`, and a key that
+    every entry of an `include`-only matrix sets to one value are constant
+    (AR-10). Moving either into the job environment leaves the cells GitHub
+    derives unchanged. Beside list axes an `include` entry may merge into
+    combinations or add its own, so such a matrix keeps every axis. So does an
+    include-only matrix where moving those keys would leave an entry empty,
+    unless it has a single entry, which becomes one job.
+    """
+    if "include" not in matrix:
+        constants = {
+            axis: values[0] for axis, values in matrix.items() if len(values) == 1
+        }
+        varying = {
+            axis: values for axis, values in matrix.items() if axis not in constants
+        }
+        return varying, constants
+    if len(matrix) > 1:
+        return matrix, {}
+    cells = matrix["include"]
+    constants = {
+        key: value
+        for key, value in cells[0].items()
+        if all(cell.get(key) == value for cell in cells)
+    }
+    remaining = [
+        {key: value for key, value in cell.items() if key not in constants}
+        for cell in cells
+    ]
+    if all(remaining):
+        return {"include": remaining}, constants
+    if len(cells) == 1:
+        return {}, constants
+    return matrix, {}
+
+
+def matrix_environment(repo, matrix, constants=None):
+    """Return the job environment: matrix expressions, constants as literals."""
+    constants = constants or {}
     # An `include` cell can omit any axis, so it must not default to gcc.
     included = "include" in matrix
-    matrix = matrix_values(matrix)
-    env = {"HOUSE_MATRIX_" + key.upper(): "${{ matrix." + key + " }}" for key in matrix}
-    if "build_type" in matrix:
-        env["BUILD_TYPE"] = "${{ matrix.build_type }}"
-    if "compiler" in matrix and "cxx" in repo.config["house"]["languages"]:
-        if set(matrix["compiler"]) - {"gcc", "clang"}:
+    values = matrix_values(matrix)
+    references = {key: "${{ matrix." + key + " }}" for key in values}
+    references.update(constants)
+    values.update({key: [value] for key, value in constants.items()})
+    env = {"HOUSE_MATRIX_" + key.upper(): value for key, value in references.items()}
+    if "build_type" in references:
+        env["BUILD_TYPE"] = references["build_type"]
+    if "compiler" in values and "cxx" in repo.config["house"]["languages"]:
+        if set(values["compiler"]) - {"gcc", "clang"}:
             raise CannotRunError("C++ compiler matrix supports gcc and clang")
         platform = repo.root / repo.config["house"]["platform"]
         words = [
@@ -74,6 +117,9 @@ def matrix_environment(repo, matrix):
         for variable, clang, gcc in (
             ("CC", "clang-" + major, "gcc"), ("CXX", "clang++-" + major, "g++"),
         ):
+            if "compiler" in constants:
+                env[variable] = clang if constants["compiler"] == "clang" else gcc
+                continue
             chosen = "matrix.compiler == 'clang' && '" + clang + "' || "
             if included:
                 chosen += "matrix.compiler == 'gcc' && '" + gcc + "' || ''"
@@ -299,9 +345,11 @@ def job(repo, group, requirement, image):
     matrix = requirement.get("matrix", {})
     if group == "lint":
         matrix = lint_selection(repo, matrix)
+    matrix, constants = constant_axes(matrix)
     if matrix:
         value["strategy"] = {"fail-fast": False, "matrix": matrix}
-        value["env"] = matrix_environment(repo, matrix)
+    if matrix or constants:
+        value["env"] = matrix_environment(repo, matrix, constants)
     if group == "online":
         value["permissions"] = {
             "contents": "read", "issues": "read", "pull-requests": "read",
