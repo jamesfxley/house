@@ -236,6 +236,81 @@ fails. A warning in tool output shall still fail preparation. With
 `api-docs`, `commits`, `deviations`, `doc-links`, `format`, `spdx` and
 `synced-files`; a group with `prepare` commands shall select every tool.
 
+**AR-28** — When HOUSE_TIDY_CACHE names a directory, C++ lint shall skip a unit
+or header whose key records a clean result. A relative directory is taken from
+the checkout root, and `~` names the home directory. The probe is the pinned
+Clang driver preprocessing the command with the analyser's command-line extra
+arguments folded in, with the target and driver mode that Clang tooling infers
+from the compiler's name, with the driver's resource directory unless the
+command names one, with `__clang_analyzer__` defined as clang-tidy defines it,
+and searching from the driver's path as invoked. The key shall cover:
+
+- a cache format number that changes with what counts as clean or what the key
+  means;
+- the analyser's version output;
+- the content of the analyser's resolved binary, of the libclang-cpp and
+  libLLVM libraries in the `lib` directory beside the binary's directory, and
+  of the libLLVM library with the same suffix beside each resolved libclang-cpp
+  library;
+- the content of the pinned Clang driver;
+- the file's effective configuration;
+- the analyser arguments, including `--checks` and HOUSE_CLANG_TIDY_ARGS,
+  except the per-run database directory;
+- the compile entry and the tree profile's environment;
+- the hash of the probe's preprocessed output, macro definitions included;
+- the path and raw content of every file named in that output's line markers
+  or in its dependency list;
+- the path and raw content of every response file named with `@` in the entry
+  or the analyser arguments, but not of response files they name in turn;
+- the path and raw content of every `.clang-tidy` path in the directories from
+  each preprocessed file in the checkout up to the checkout root.
+
+Absent files shall be keyed as missing. The key shall not cover the House
+version. A unit or header shall be analysed and not recorded when:
+
+- the resolved analyser and driver binaries are in different directories, so
+  that their resource directories can differ;
+- the compiler path is bare, or, taken from the entry's directory if relative,
+  is not in the directory of the driver's path as found, since Clang tooling
+  searches for a GCC installation from the compiler's path as written;
+- the analyser's leading extra arguments set a target or driver mode;
+- the analyser arguments name a response file, which clang-tidy expands and
+  which can hold extra arguments or an overlay;
+- the analyser arguments name a virtual file system overlay with
+  `--vfsoverlay`;
+- the configuration names ExtraArgs or ExtraArgsBefore;
+- the probe reads a Clang configuration file, whether named with `--config` or
+  found by the driver as a default, since its flags can change findings without
+  changing the output or the files read;
+- the pinned driver is missing or names no resource directory;
+- the probe fails, for example because of a GCC-only flag, an unknown target or
+  an absent generated header, or its output cannot be decoded;
+- a file cannot be hashed, the directory cannot be written or a key is not
+  UTF-8.
+
+The verdict shall count the files taken from the cache and add one `uncached:`
+line naming each reason with its count of files; none of these fails lint. Only
+clean results shall be recorded, each atomically, and only when every hashed
+file is unchanged after the analysis. Lint shall delete no entry. Unset or
+empty, the variable shall leave lint unchanged. Known limitations: the key
+omits environment outside the tree profile, such as CCC_OVERRIDE_OPTIONS, files
+named by clang-tidy `--load` or by `-ivfsoverlay`, and libraries the analyser
+loads from other directories.
+
+The generated C++ lint job, unless weekly, shall run on the weekly schedule as
+well, which the workflow then declares. On `push` and `pull_request` events it
+shall resolve the prefix `house-tidy-<runner image>-<ISO week>-lint-<job index>-`
+and the key of that prefix and the commit; restore `~/.cache/house-tidy` with
+`actions/cache/restore` under that key, falling back to the newest entry with
+that prefix, between tool preparation and the `prepare` steps; set
+HOUSE_TIDY_CACHE to that directory on the check; and, on `push` events only,
+unless the run was cancelled or the restore was an exact hit, save the
+directory with `actions/cache/save` after the check, whether or not the check
+found faults. Both actions shall use the approved immutable commit. Scheduled
+and dispatched runs shall neither restore, use nor save the directory. Because
+the prefix names the ISO week, each week starts from an empty store, and
+GitHub's eviction of entries unused for seven days removes earlier weeks.
+
 ## Traceability matrix
 
 The rows name the tests and the criteria below.
@@ -268,6 +343,7 @@ The rows name the tests and the criteria below.
 | AR-25 | `test_cmake_context.py` configures real projects: the first context wins and records the properties, with the bare commit as `HOUSE_CXX_REVISION` for clean, dirty and unversioned roots; compatible older pins reuse it; a different major or 0.x minor, a newer request, a malformed version and empty arguments fail naming both pins; overrides report clean, dirty and unversioned state, including a dirty root at the pinned commit; a selected root that is not the loaded House module, or a second copy loaded beside it, fails naming both directories; before `project()` the source directory names the caller; dependencies declare once, whatever the name's case, with a later pin reported, accept 40- and 64-digit IDs, refuse malformed IDs, missing or extra arguments and CMake before 3.16, report and populate a source override, and fetch a repository that has a submodule without the submodule under each combination of includer minimum version (3.10, 3.24 and 3.30, which selects direct population) and CMP0097 setting; install propagation follows the option; the bootstrap prefers a parent context, then `infra`, then a fetch of the pinned commit rather than the repository head, without submodules, and refuses a pin newer than the parent. `test_bootstrap.py` checks the rendered pin, version and repository, the opt-in, `sync --check` and `synced-files` drift and tracking, stale pins and versions, the version read from the pinned commit and not the working tree, and the refusals of a missing pinned commit, unsafe platform, malformed version and repository; `test_cmake_context.py` also configures the bootstrap with a chosen root at, above and with a missing, malformed or misplaced version (checkout and fetch), and with a parent's root left unchecked; `test_cmake.py` checks that both modules define only, apart from one internal property. `test_cmake_context.py` also checks that `house_context.cmake` refuses to load alone, that a House copy inside another repository and a symlinked root are reported correctly, malformed context revisions, empty `house_cxx_make_available` and `house_cxx_propagate_install` calls, that propagation leaks no variables, that the bootstrap leaves none and cannot collide with a parent dependency named `house`, and the accepted and failing `pyproject.toml` forms, including CRLF and semicolons. `test_bootstrap.py` checks the refused repository URL forms. |
 | AR-26 | `test_toolchain.py` selects the three `arm-none-eabi` entries only with the opt-in, whatever the languages and profiles; names their package files and packages; refuses an entry with both or neither of `executable` and `file`, a `toolchain` entry with providers or profiles, a relative `file`, a `file` entry with a version or package and one without `apt`; reports present and missing cross entries by name from `doctor`; names missing file entries without `--system` and installs their packages with it; and refuses `toolchain run` of a file entry. `test_config.py` checks the default, the list form, the refusal in a family file and the unknown name. `test_workflow.py` renders the same workflow with and without the opt-in. |
 | AR-27 | `test_apt_cache.py` renders the pinned restore and save steps, the key of runner image, ISO week and package digest, run as a shell script to give a key with the week and an empty key for an empty digest, and the save condition that excludes an exact hit; checks that the digest follows the package list and pinned versions and is empty when nothing is missing; checks the `apt-get` arguments with and without the cache directory, the skipped `update` for cached lists and the update and retry after a failed install; checks that a warning in the first install from cached lists fails at once, with no update and no second install, and that a warning still fails preparation; selects cross entries by the gates of a group, with a repository gate and `prepare` selecting them; and checks through `toolchain_command` that `--group` selects the packages and digest and that `--apt-cache` reaches install expanded and absolute. |
+| AR-28 | `test_tidy_cache.py` reuses clean results from a flat store, keeps stale entries without hitting them, and misses on a changed dependency, `NOLINT` comment, marker for a file that appears, shadowing header, changed preprocessed output, new `.clang-tidy` above a dependency or changed one in a parent directory, response file, configuration, version, analyser binary, cache format, argument, profile environment or compile entry; checks the folded, dependency-free probe command on the pinned driver with its resource directory, analyser macro, `-v` and path as invoked, the target and driver mode inferred from compiler names, files found only by `__has_include`, marker unescaping, reported configuration files, the analyser's own option names and response files, and the tool identity, including libLLVM beside a resolved libclang-cpp; checks that the LLVM release the program-name rules follow is the one `config/.clang-version` pins; analyses without storing, naming each reason and count in one `uncached:` line, for configured extra arguments, a leading target or driver mode, an analyser response file or file system overlay, a Clang configuration file the probe reads, a bare compiler or one outside the driver's directory, an analyser in another directory, a missing driver, an unwritable directory, a key that is not UTF-8 and a command that cannot be preprocessed, while a trailing target and a relative compiler in the driver's directory stay cached; never records findings or a file edited during analysis; takes a relative directory from the checkout and expands `~`; and stays off when unset or empty. In `test_language_gates.py`, `test_tidy_cache_reuses_real_clean_results` hits on a second real run and misses after a `NOLINT` edit; `test_tidy_cache_key_follows_real_shadowing_and_has_include`, `test_tidy_cache_key_follows_a_file_reached_only_under_the_analyser` and `test_tidy_cache_probe_sees_what_clang_tidy_sees_for_a_gcc_named_entry` repeat key checks with the pinned Clang, the last for `g++` and `arm-none-eabi-g++` entries beside the driver; `test_tidy_cache_leaves_a_compiler_with_its_own_gcc_uncached` shows clang-tidy searching a GCC installation beside a linked `g++` that the cache then leaves uncached, and `test_tidy_cache_probe_searches_from_the_drivers_path_as_invoked` shows the probe finding the same installation and the analyser's resource directory through a linked driver. `test_tidy_cache_leaves_an_explicit_clang_configuration_uncached` and `test_tidy_cache_leaves_a_default_clang_configuration_uncached` show clang-tidy reporting `-Wshadow` from a `--config` file in the entry and from `clang++.cfg` beside a linked `clang++`, which the cache then leaves uncached, and `test_tidy_cache_leaves_an_analyser_file_system_overlay_uncached` shows the cache leaving a run with `--vfsoverlay` uncached with the pinned tools. `test_workflow.py` checks the step order, the pinned restore and save steps, the key script's runner, week, cell and commit, the event and exact-hit conditions, the variable on the check, the scheduled lint run, and the absence of the cache from weekly lint, Python lint and other jobs. |
 
 ### AR-1 verification
 

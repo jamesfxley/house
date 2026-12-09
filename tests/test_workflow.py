@@ -2,6 +2,8 @@
 """Prove rendered CI covers jobs, matrices and unavailable tools (AR-10)."""
 
 import json
+import os
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -11,7 +13,16 @@ from house.gates.format import Format
 from house.gates.synced_files import SyncedFiles
 from house.runner import execute
 from house.sync import sync
-from house.workflow import CHECKOUT, WORKFLOW, matrix_environment, model, render
+from house.workflow import (
+    CHECKOUT,
+    RESTORE,
+    SAVE,
+    TIDY_CACHE,
+    WORKFLOW,
+    matrix_environment,
+    model,
+    render,
+)
 from tests.conftest import git
 
 
@@ -294,8 +305,124 @@ def cxx_lint(repo, requirement):
     return model(repo)["jobs"]["check_lint"]
 
 
-def test_cxx_lint_keeps_the_schedule_condition_of_other_jobs(repo):
+CACHED = "github.event_name == 'push' || github.event_name == 'pull_request'"
+WANTED = "steps.tidy.outputs.key != ''"
+TIDY_KEY = "${{ steps.tidy.outputs.key }}"
+
+
+def test_cxx_lint_restores_before_preparing_and_saves_after_the_check(repo):
+    steps = cxx_lint(repo, {"prepare": ["python3 dev.py build --configure-only"]})[
+        "steps"
+    ]
+    assert [step.get("name") for step in steps[1:]] == [
+        "Resolve tool packages",
+        "Restore apt packages",
+        "Prepare declared tools",
+        "Save apt packages",
+        "Resolve clang-tidy cache key",
+        "Restore clang-tidy results",
+        "Prepare lint input 1",
+        "Check lint",
+        "Save clang-tidy results",
+    ]
+    resolve, restore, check, save = steps[5], steps[6], steps[-2], steps[-1]
+    assert resolve["id"] == "tidy"
+    assert resolve["if"] == "${{ " + CACHED + " }}"
+    assert restore == {
+        "name": "Restore clang-tidy results",
+        "id": "tidy-cache",
+        "if": "${{ " + WANTED + " }}",
+        "uses": RESTORE,
+        "with": {
+            "path": TIDY_CACHE,
+            "key": TIDY_KEY,
+            "restore-keys": "${{ steps.tidy.outputs.prefix }}",
+        },
+    }
+    assert save == {
+        "name": "Save clang-tidy results",
+        "if": (
+            "${{ !cancelled() && github.event_name == 'push' && " + WANTED
+            + " && steps.tidy-cache.outputs.cache-hit != 'true' }}"
+        ),
+        "uses": SAVE,
+        "with": {"path": TIDY_CACHE, "key": TIDY_KEY},
+    }
+    assert TIDY_CACHE == "~/.cache/house-tidy"
+    assert check["env"] == {
+        "HOUSE_TIDY_CACHE": "${{ " + WANTED + " && '" + TIDY_CACHE + "' || '' }}",
+    }
+    assert all("env" not in step for step in steps if step is not check)
+
+
+def test_the_tidy_key_script_names_runner_week_cell_and_commit(repo, tmp_path):
+    script = cxx_lint(repo, {})["steps"][5]["run"]
+    assert "${{ strategy.job-index || 0 }}" in script
+    assert "${{ github.sha }}" in script
+    script = script.replace("${{ strategy.job-index || 0 }}", "3").replace(
+        "${{ github.sha }}", "abc",
+    )
+    output = tmp_path / "output"
+    subprocess.run(
+        ["bash", "-e", "-c", script],
+        check=True,
+        env={**os.environ, "GITHUB_OUTPUT": str(output)},
+    )
+    week = subprocess.run(
+        ["date", "-u", "+%G-W%V"], check=True, capture_output=True, text=True,
+    ).stdout.strip()
+    prefix = f"house-tidy-ubuntu-26.04-{week}-lint-3-"
+    assert output.read_text().splitlines() == [
+        f"prefix={prefix}", f"key={prefix}abc",
+    ]
+
+
+def test_cxx_lint_runs_on_schedule_and_the_workflow_declares_one(repo):
     job = cxx_lint(repo, {})
+    assert "if" not in job
+    assert model(repo)["on"]["schedule"] == [{"cron": "17 3 * * 1"}]
+    for group in ("standards", "build", "format"):
+        assert model(repo)["jobs"]["check_" + group]["if"] == (
+            "${{ github.event_name != 'schedule' }}"
+        )
+
+
+def test_a_scheduled_or_dispatched_lint_run_neither_restores_nor_uses_the_cache(
+    repo,
+):
+    steps = cxx_lint(repo, {})["steps"]
+    # Every cache step and the variable hang on the key, which only push and
+    # pull_request events resolve.
+    assert steps[5]["if"] == "${{ " + CACHED + " }}"
+    for step in steps:
+        if step.get("uses") in {RESTORE, SAVE} and "tidy" in step["name"]:
+            assert WANTED in step["if"]
+    assert WANTED + " && " in steps[-2]["env"]["HOUSE_TIDY_CACHE"]
+    assert "schedule" not in steps[5]["if"]
+    assert "dispatch" not in steps[5]["if"]
+
+
+def test_a_weekly_cxx_lint_job_keeps_its_condition_and_has_no_cache(repo):
+    job = cxx_lint(repo, {"schedule": "weekly"})
+    assert "schedule" in job["if"]
+    assert all(
+        "tidy" not in step.get("id", "") and "env" not in step
+        for step in job["steps"]
+    )
+
+
+@pytest.mark.parametrize("group", ["standards", "build", "format"])
+def test_only_the_cxx_lint_job_uses_the_tidy_cache(repo, group):
+    repo.config["house"]["languages"] = ["cxx"]
+    job = model(repo)["jobs"]["check_" + group]
+    assert all("tidy" not in step.get("name", "") for step in job["steps"])
+    assert "env" not in job["steps"][-1]
+
+
+def test_python_lint_has_no_tidy_cache_and_no_schedule(repo):
+    job = model(repo)["jobs"]["check_lint"]
+    assert all("tidy" not in step.get("name", "") for step in job["steps"])
+    assert "env" not in job["steps"][-1]
     assert job["if"] == "${{ github.event_name != 'schedule' }}"
     assert "schedule" not in model(repo)["on"]
 

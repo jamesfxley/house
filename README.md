@@ -249,6 +249,15 @@ no cross compiler unless a repository opts in to a declared toolchain (see
 [tool preparation](#tool-preparation-and-scaffolding)), and assumes no target or
 SDK.
 
+When `HOUSE_TIDY_CACHE` names a directory, C++ lint records each clean unit and
+header there and skips it while its key, a hash of every input that shapes the
+result, is unchanged. Unset or empty, the variable leaves lint uncached, which
+is the local default. A file whose inputs cannot all be keyed is analysed
+without the cache, and an `uncached:` line in the verdict names each reason;
+neither fails lint. Deleting the directory is always safe. AR-28 in the
+[technical specification](docs/technical-specification.md) defines the key,
+those reasons and the known limits.
+
 C++ formatter/analyser major versions come from `config/.clang-version`; Ruff's
 exact version comes from `config/ruff.toml`. Missing or mismatched tools return
 exit 2. Doxygen is required for the C++ docs gate. `house.sync.defaults` selects
@@ -415,6 +424,12 @@ runner label, cache scope and ISO week; concurrent first runs each fetch. An
 entry is restored only during its ISO week, so a stale entry stops being used
 within a week. Owned Python tests also run in the standards job with warnings
 as errors.
+
+A C++ lint job, unless weekly, also runs uncached on the weekly schedule. On
+pushes and pull requests it restores clean clang-tidy results with
+`actions/cache` for `HOUSE_TIDY_CACHE`, and pushes save them; AR-28 in the
+[technical specification](docs/technical-specification.md) defines the keys
+and conditions.
 
 Every matrix axis reaches the check as `HOUSE_MATRIX_<UPPERCASE_AXIS>`. A
 matrix may also hold a GitHub `include` list of tables of strings; it is copied
