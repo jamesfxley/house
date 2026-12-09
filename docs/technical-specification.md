@@ -37,10 +37,11 @@ pull_request check ranges. Other unrecognised events shall be unavailable.
 **AR-6** — Providers shall format and lint only owned indexed source files,
 excluding every submodule. Formatter/analyser versions and shared configuration
 shall come from the pinned platform. C++ lint shall preserve directory config
-inheritance, check every translation unit's compile command and reach owned
-headers. Build evidence shall cover a complete compilation, and warnings shall
-fail. Language-selected sync output shall not introduce C++ tools into a
-Python-only repository; overlays shall retain base lists and be deterministic.
+inheritance, fail a run that reports a configuration it cannot read or parse,
+check every translation unit's compile command and reach owned headers. Build
+evidence shall cover a complete compilation, and warnings shall fail.
+Language-selected sync output shall not introduce C++ tools into a Python-only
+repository; overlays shall retain base lists and be deterministic.
 
 **AR-7** — A gate whose owning provider is absent from the declared languages
 is not applicable, contributes no CI obligation, and is listed with its reason.
@@ -461,6 +462,13 @@ The rows name the tests and the criteria below.
 - `test_language_gates.py`:
   `test_tidy_keeps_parent_checks_under_a_scope_config`;
   C++ scope configuration inherits parent checks.
+- `test_language_gates.py`:
+  `test_tidy_refuses_a_scope_config_it_cannot_parse`;
+  a scope configuration clang-tidy cannot parse fails for units and headers,
+  with and without the result cache.
+- `test_language_gates.py`:
+  `test_tidy_refuses_a_scope_config_it_cannot_read`;
+  a scope configuration clang-tidy cannot read fails.
 - `test_language_gates.py`:
   `test_unreached_header_is_refused`;
   unreached owned headers fail.

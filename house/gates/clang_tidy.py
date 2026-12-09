@@ -197,7 +197,7 @@ COMPATIBILITY = (
 HEADER_CHECKS = "--checks=-*,misc-include-cleaner"
 CACHE_VARIABLE = "HOUSE_TIDY_CACHE"
 # Change this when what counts as clean, or what the key means, changes.
-CACHE_FORMAT = 1
+CACHE_FORMAT = 2
 # Stands for the per-run database directory, which never shapes a result.
 SCRATCH = "<database>"
 MISSING = "missing"
@@ -214,6 +214,9 @@ INFERRED = ("--target=", "--driver-mode=")
 # With -v, the Clang driver names each configuration file it reads on a line
 # starting with this.
 CONFIGURATION_FILE = "Configuration file: "
+# clang-tidy reports a `.clang-tidy` it cannot read or parse, then analyses
+# without it and exits 0.
+UNUSABLE_CONFIGURATION = re.compile(r"(?m)^(?:Error parsing |Can't read )")
 
 
 def command(tool, database, options, path):
@@ -741,8 +744,9 @@ class Analyser:
                 self.repo.root,
                 environment,
             )
-        if done.returncode or warning(diagnostic(done)):
-            return diagnostic(done)
+        output = diagnostic(done)
+        if done.returncode or warning(output) or UNUSABLE_CONFIGURATION.search(output):
+            return output
         if keyed:
             self.cache.store(*keyed)
         return None

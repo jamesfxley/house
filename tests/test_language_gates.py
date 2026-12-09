@@ -2,6 +2,7 @@
 """Prove provider execution on real synthetic C++ sources and faulty evidence."""
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -249,6 +250,45 @@ def test_tidy_keeps_parent_checks_under_a_scope_config(cpp, write):
     assert "readability-identifier-naming" not in str(entry.result)
     path.write_text(path.read_text().replace("return 0;", "return nullptr;"))
     assert_pass(cpp, Lint())
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        ("src/arithmetic", False),
+        ("src/arithmetic", True),
+        ("include", False),
+        ("include", True),
+    ],
+)
+def test_tidy_refuses_a_scope_config_it_cannot_parse(
+    cpp, write, monkeypatch, tmp_path_factory, case,
+):
+    # clang-tidy reports the parse error, drops the configuration and exits 0.
+    # The include scope reaches the header runs as well as the units.
+    scope, cached = case
+    write(f"{scope}/.clang-tidy", "Checks: [unterminated\n  : : bad\n")
+    if cached:
+        monkeypatch.setenv("HOUSE_TIDY_CACHE", str(tmp_path_factory.mktemp("tidy")))
+    assert build(cpp).status == 0
+    for _ in range(2):
+        assert_fault(cpp, Lint(), "Error parsing")
+    git(cpp.root, "rm", "-f", f"{scope}/.clang-tidy")
+    assert_pass(cpp, Lint())
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32" or os.geteuid() == 0,
+    reason="needs POSIX permissions that bind the current user",
+)
+def test_tidy_refuses_a_scope_config_it_cannot_read(cpp, write):
+    config = write("src/arithmetic/.clang-tidy", "InheritParentConfig: true\n")
+    config.chmod(0)
+    try:
+        assert build(cpp).status == 0
+        assert_fault(cpp, Lint(), "Can't read")
+    finally:
+        config.chmod(0o644)
 
 
 def test_unreached_header_is_refused(cpp, write):
