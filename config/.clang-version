@@ -17,4 +17,7 @@
 #      change, so review can skip it.
 #   4. Fix or record every new finding. Never widen the deviation budget to
 #      absorb them silently.
+#   5. Check DRIVER_SUFFIXES and target_and_mode in house/gates/clang_tidy.py
+#      against the new release's clang/lib/Driver/ToolChain.cpp, then set
+#      CLANG_RULES_RELEASE there to the new release.
 20

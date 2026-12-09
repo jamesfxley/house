@@ -16,12 +16,18 @@ from house.cli import main
 from house.core import CannotRunError
 from house.gates.api_docs import ApiDocs, inputs
 from house.gates.build_warnings import BuildWarnings
-from house.gates.clang_tidy import dependency_paths
+from house.gates.clang_tidy import (
+    COMPATIBILITY,
+    HEADER_CHECKS,
+    ResultCache,
+    dependency_paths,
+)
 from house.gates.compile_db import CompileDb, merge
 from house.gates.format import Format
 from house.gates.lint import Lint
 from house.runner import Runner, execute
 from house.sync import defaults, generated, sync
+from house.tools import clang
 from tests.conftest import ROOT, axes_config, commit, git
 from tests.test_standards import assert_fault, assert_pass
 
@@ -687,3 +693,294 @@ def test_configure_only_replaces_earlier_build_evidence(cpp):
     assert build(cpp).status == 0
     assert build(cpp, configure=True).status == 0
     assert not (cpp.root / "build/build.log").read_text().startswith(COMPLETE)
+
+
+def test_tidy_cache_reuses_real_clean_results(cpp, monkeypatch, tmp_path_factory):
+    assert build(cpp, configure=True).status == 0
+    monkeypatch.setenv("HOUSE_TIDY_CACHE", str(tmp_path_factory.mktemp("tidy")))
+    checked = "2 translation units and 1 headers checked"
+    for hits in (0, 3):
+        entry = execute(cpp, Lint())
+        assert entry.result.status == 0, entry.result
+        assert entry.result.message == f"{checked} ({hits} from cache)"
+    source = cpp.root / "src/arithmetic/arithmetic.cpp"
+    source.write_text(source.read_text() + "// NOLINT(synthetic-check)\n")
+    entry = execute(cpp, Lint())
+    assert entry.result.message == f"{checked} (2 from cache)"
+
+
+def test_tidy_cache_key_follows_real_shadowing_and_has_include(
+    cpp, write, tmp_path_factory,
+):
+    unit = write(
+        "probe/u.cpp",
+        '#include "shadow.h"\n#if __has_include("opt.h")\n#include "opt.h"\n'
+        "#endif\nint x;\n",
+    )
+    write("probe/b/shadow.h", "#pragma once\n")
+    entry = {
+        "directory": str(unit.parent),
+        "file": str(unit),
+        "arguments": [clang(cpp, "clang++"), "-Ia", "-Ib", "-c", "u.cpp"],
+    }
+    store = tmp_path_factory.mktemp("tidy")
+
+    def key():
+        cache = ResultCache(cpp, clang(cpp, "clang-tidy"), store)
+        keyed = cache.key(entry, list(COMPATIBILITY), unit, {}, None)
+        assert keyed is not None
+        return keyed[0], {path.name for path in keyed[1]}
+
+    first, files = key()
+    assert {"u.cpp", "shadow.h"} <= files
+    # The same text earlier on the include path shadows the original.
+    (unit.parent / "a").mkdir()
+    (unit.parent / "a/shadow.h").write_text("#pragma once\n")
+    shadowed, _ = key()
+    assert shadowed != first
+    (unit.parent / "opt.h").write_text("")
+    flipped, files = key()
+    assert flipped != shadowed
+    assert "opt.h" in files
+    # A missing header stops preprocessing, so the unit is never cached.
+    unit.write_text('#include "generated.h"\n')
+    assert ResultCache(cpp, clang(cpp, "clang-tidy"), store).key(
+        entry, list(COMPATIBILITY), unit, {}, None,
+    ) is None
+
+
+def test_tidy_cache_key_follows_a_file_reached_only_under_the_analyser(
+    cpp, write, tmp_path_factory,
+):
+    unit = write(
+        "analysed/u.cpp",
+        '#ifdef __clang_analyzer__\n#include "analysis.inc"\n#endif\nint x;\n',
+    )
+    write("analysed/analysis.inc", "\n")
+    entry = {
+        "directory": str(unit.parent),
+        "file": str(unit),
+        "arguments": [clang(cpp, "clang++"), "-c", "u.cpp"],
+    }
+    store = tmp_path_factory.mktemp("tidy")
+
+    def key():
+        cache = ResultCache(cpp, clang(cpp, "clang-tidy"), store)
+        keyed = cache.key(entry, list(COMPATIBILITY), unit, {}, None)
+        assert keyed is not None
+        return keyed[0], {path.name for path in keyed[1]}
+
+    first, files = key()
+    assert "analysis.inc" in files
+    (unit.parent / "analysis.inc").write_text("int broken = ;\n")
+    assert key()[0] != first
+
+
+@pytest.mark.parametrize(
+    ("compiler", "macro"), [("g++", "__clang__"), ("arm-none-eabi-g++", "__arm__")],
+)
+def test_tidy_cache_probe_sees_what_clang_tidy_sees_for_a_gcc_named_entry(
+    cpp, write, tmp_path_factory, compiler, macro,
+):
+    # clang-tidy parses a GCC entry with Clang, in the target its name implies.
+    unit = write(
+        "probe/u.cpp",
+        f'#ifdef {macro}\n#include "seen.h"\n#endif\nint x;\n',
+    )
+    write("probe/seen.h", "#pragma once\n")
+    entry = {
+        "directory": str(unit.parent),
+        "file": str(unit),
+        "arguments": [
+            str(Path(shutil.which(clang(cpp, "clang"))).parent / compiler),
+            "-c",
+            "u.cpp",
+        ],
+    }
+    cache = ResultCache(
+        cpp, clang(cpp, "clang-tidy"), tmp_path_factory.mktemp("tidy"),
+    )
+    keyed = cache.key(entry, list(COMPATIBILITY), unit, {}, None)
+    assert keyed is not None
+    assert (unit.parent / "seen.h").resolve() in keyed[1]
+
+
+def host_triple():
+    return subprocess.run(
+        ["g++", "-dumpmachine"], capture_output=True, text=True, check=True,
+    ).stdout.strip()
+
+
+def test_tidy_cache_leaves_a_compiler_with_its_own_gcc_uncached(
+    cpp, write, tmp_path_factory,
+):
+    # A g++ link in another directory makes clang-tidy search a GCC installation
+    # beside that link, which the probe never sees.
+    toolchain = tmp_path_factory.mktemp("toolchain")
+    (toolchain / "bin").mkdir()
+    (toolchain / "bin/g++").symlink_to(shutil.which("g++"))
+    installation = toolchain / "lib/gcc" / host_triple() / "99"
+    installation.mkdir(parents=True)
+    (installation / "crtbegin.o").write_text("")
+    (toolchain / "include/c++/99").mkdir(parents=True)
+    (toolchain / "include/c++/99/cstdint").write_text("#define OWN_GCC 1\n")
+    unit = write("probe/u.cpp", "#include <cstdint>\nint x;\n")
+    tidy = clang(cpp, "clang-tidy")
+
+    def entry(compiler):
+        return {
+            "directory": str(unit.parent),
+            "file": str(unit),
+            "arguments": [str(compiler), "-c", "u.cpp"],
+        }
+
+    own = entry(toolchain / "bin/g++")
+    (unit.parent / "compile_commands.json").write_text(json.dumps([own]))
+    searched = subprocess.run(
+        [tidy, HEADER_CHECKS, "--extra-arg=-v", "-p", str(unit.parent), str(unit)],
+        capture_output=True, text=True, check=False,
+    )
+    own_headers = f"lib/gcc/{host_triple()}/99/../../../../include/c++/99"
+    assert f"{toolchain}/bin/../{own_headers}\n" in searched.stderr + searched.stdout
+    cache = ResultCache(cpp, tidy, tmp_path_factory.mktemp("tidy"))
+    assert cache.key(own, list(COMPATIBILITY), unit, {}, None) is None
+    beside = entry(Path(shutil.which(clang(cpp, "clang"))).parent / "g++")
+    keyed = cache.key(beside, list(COMPATIBILITY), unit, {}, None)
+    assert keyed is not None
+    assert (toolchain / "include/c++/99/cstdint") not in keyed[1]
+
+
+def test_tidy_cache_probe_searches_from_the_drivers_path_as_invoked(
+    cpp, monkeypatch, tmp_path_factory,
+):
+    # Beside links to the pinned Clang and to g++, a GCC installation is found
+    # by clang-tidy for the g++ entry, so the probe must find it too.
+    toolchain = tmp_path_factory.mktemp("toolchain")
+    (toolchain / "bin").mkdir()
+    (toolchain / "bin/clang").symlink_to(shutil.which(clang(cpp, "clang")))
+    (toolchain / "bin/g++").symlink_to(shutil.which("g++"))
+    installation = toolchain / "lib/gcc" / host_triple() / "99"
+    installation.mkdir(parents=True)
+    (installation / "crtbegin.o").write_text("")
+    (toolchain / "include/c++/99").mkdir(parents=True)
+    own = toolchain / "include/c++/99/cstdint"
+    own.write_text("#define OWN_GCC 1\n")
+    monkeypatch.setenv("CLANG", str(toolchain / "bin/clang"))
+    unit = cpp.root / "probe/u.cpp"
+    unit.parent.mkdir()
+    # stddef.h comes from the resource directory clang-tidy supplies.
+    unit.write_text("#include <cstdint>\n#include <stddef.h>\nint x;\n")
+    entry = {
+        "directory": str(unit.parent),
+        "file": str(unit),
+        "arguments": [str(toolchain / "bin/g++"), "-c", "u.cpp"],
+    }
+    cache = ResultCache(
+        cpp, clang(cpp, "clang-tidy"), tmp_path_factory.mktemp("tidy"),
+    )
+    # A resource directory beside the link is not the one clang-tidy uses.
+    decoy = toolchain / "lib/clang" / Path(cache.resource).name / "include/stddef.h"
+    decoy.parent.mkdir(parents=True)
+    decoy.write_text("#define DECOY 1\n")
+    (unit.parent / "compile_commands.json").write_text(json.dumps([entry]))
+    searched = subprocess.run(
+        [
+            clang(cpp, "clang-tidy"), HEADER_CHECKS, "--extra-arg=-v",
+            "-p", str(unit.parent), str(unit),
+        ],
+        capture_output=True, text=True, check=False,
+    ).stderr
+    own_headers = f"lib/gcc/{host_triple()}/99/../../../../include/c++/99"
+    assert f"{toolchain}/bin/../{own_headers}\n" in searched
+    assert f"{cache.resource}/include\n" in searched
+    keyed = cache.key(entry, list(COMPATIBILITY), unit, {}, None)
+    assert keyed is not None, cache.reasons
+    assert own in keyed[1]
+    assert (Path(cache.resource) / "include/stddef.h").resolve() in keyed[1]
+    assert decoy not in keyed[1]
+    first = keyed[0]
+    own.write_text("#define OWN_GCC 2\n")
+    assert cache.key(entry, list(COMPATIBILITY), unit, {}, None)[0] != first
+
+
+SHADOWING = "int f(int x) {\n  {\n    int x = 1;\n    return x;\n  }\n}\n"
+
+
+def warns_of_shadowing(tidy, unit):
+    searched = subprocess.run(
+        [
+            tidy, "--checks=-*,misc-include-cleaner,clang-diagnostic-shadow",
+            "-p", str(unit.parent), str(unit),
+        ],
+        capture_output=True, text=True, check=False,
+    )
+    return "declaration shadows a local variable" in searched.stdout
+
+
+def test_tidy_cache_leaves_an_explicit_clang_configuration_uncached(
+    cpp, write, tmp_path_factory,
+):
+    # A configuration file adds -Wshadow, which changes the findings but
+    # neither the preprocessed output nor the files it reads.
+    unit = write("probe/u.cpp", SHADOWING)
+    configuration = write("probe/shadow.cfg", "-Wshadow\n")
+    tidy = clang(cpp, "clang-tidy")
+    compiler = clang(cpp, "clang++")
+    entry = {
+        "directory": str(unit.parent),
+        "file": str(unit),
+        "arguments": [compiler, f"--config={configuration}", "-c", "u.cpp"],
+    }
+    (unit.parent / "compile_commands.json").write_text(json.dumps([entry]))
+    assert warns_of_shadowing(tidy, unit)
+    cache = ResultCache(cpp, tidy, tmp_path_factory.mktemp("tidy"))
+    assert cache.key(entry, list(COMPATIBILITY), unit, {}, None) is None
+    assert cache.reasons == {"the probe reads a Clang configuration file": 1}
+    plain = {**entry, "arguments": [compiler, "-c", "u.cpp"]}
+    (unit.parent / "compile_commands.json").write_text(json.dumps([plain]))
+    assert not warns_of_shadowing(tidy, unit)
+    assert cache.key(plain, list(COMPATIBILITY), unit, {}, None) is not None
+
+
+def test_tidy_cache_leaves_a_default_clang_configuration_uncached(
+    cpp, write, monkeypatch, tmp_path_factory,
+):
+    # The driver reads clang++.cfg beside a linked clang++ without being asked.
+    toolchain = tmp_path_factory.mktemp("toolchain")
+    for name in ("clang", "clang++"):
+        (toolchain / name).symlink_to(shutil.which(clang(cpp, "clang")))
+    monkeypatch.setenv("CLANG", str(toolchain / "clang"))
+    unit = write("probe/u.cpp", SHADOWING)
+    tidy = clang(cpp, "clang-tidy")
+    entry = {
+        "directory": str(unit.parent),
+        "file": str(unit),
+        "arguments": [str(toolchain / "clang++"), "-c", "u.cpp"],
+    }
+    (unit.parent / "compile_commands.json").write_text(json.dumps([entry]))
+    assert not warns_of_shadowing(tidy, unit)
+    cache = ResultCache(cpp, tidy, tmp_path_factory.mktemp("tidy"))
+    assert cache.key(entry, list(COMPATIBILITY), unit, {}, None) is not None
+    (toolchain / "clang++.cfg").write_text("-Wshadow\n")
+    assert warns_of_shadowing(tidy, unit)
+    assert cache.key(entry, list(COMPATIBILITY), unit, {}, None) is None
+    assert cache.reasons == {"the probe reads a Clang configuration file": 1}
+
+
+def test_tidy_cache_leaves_an_analyser_file_system_overlay_uncached(
+    cpp, write, tmp_path_factory,
+):
+    # An overlay can replace a file the probe reads, so the key cannot follow it.
+    unit = write("probe/u.cpp", "int x;\n")
+    entry = {
+        "directory": str(unit.parent),
+        "file": str(unit),
+        "arguments": [clang(cpp, "clang++"), "-c", "u.cpp"],
+    }
+    overlay = write("probe/overlay.yaml", '{"version": 0, "roots": []}\n')
+    cache = ResultCache(
+        cpp, clang(cpp, "clang-tidy"), tmp_path_factory.mktemp("tidy"),
+    )
+    options = [*COMPATIBILITY, f"--vfsoverlay={overlay}"]
+    assert cache.key(entry, options, unit, {}, None) is None
+    assert cache.reasons == {"the analyser arguments name a file system overlay": 1}

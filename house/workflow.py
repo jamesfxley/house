@@ -19,6 +19,11 @@ APT_CACHE = "~/.cache/house-apt"
 # Only archives and lists are saved: apt also leaves `lock` files and `partial/`
 # directories that the runner user cannot read.
 APT_PATHS = APT_CACHE + "/archives/*.deb\n" + APT_CACHE + "/lists/*_*"
+# Clean clang-tidy results (AR-28); actions/cache and lint both expand ~.
+TIDY_CACHE = "~/.cache/house-tidy"
+# Only these events use the result cache, and only pushes, which run on main
+# alone, save it. Scheduled and dispatched runs analyse every file.
+CACHED_EVENTS = "github.event_name == 'push' || github.event_name == 'pull_request'"
 
 
 def container(repo):
@@ -120,8 +125,81 @@ def test_files(repo):
     )
 
 
+def caches_tidy(repo, group):
+    return group == "lint" and "cxx" in repo.config["house"]["languages"]
+
+
+def tidy_cache(group):
+    """Return the steps resolving, restoring and saving clean clang-tidy results.
+
+    Cache keys are immutable, so each commit on main saves under its own key,
+    and a run restores the newest entry for the same job, matrix cell and ISO
+    week. A new week starts from an empty store, which bounds its growth.
+    """
+    prefix = (
+        "house-tidy-" + RUNNER + "-$week-" + group + "-${{ strategy.job-index || 0 }}-"
+    )
+    resolve = {
+        "name": "Resolve clang-tidy cache key",
+        "id": "tidy",
+        "if": "${{ " + CACHED_EVENTS + " }}",
+        "run": "\n".join(
+            [
+                "week=$(date -u +%G-W%V)",
+                'echo "prefix=' + prefix + '" >> "$GITHUB_OUTPUT"',
+                'echo "key=' + prefix + '${{ github.sha }}" >> "$GITHUB_OUTPUT"',
+            ],
+        ),
+    }
+    wanted = "steps.tidy.outputs.key != ''"
+    restore = {
+        "name": "Restore clang-tidy results",
+        "id": "tidy-cache",
+        "if": "${{ " + wanted + " }}",
+        "uses": RESTORE,
+        "with": {
+            "path": TIDY_CACHE,
+            "key": "${{ steps.tidy.outputs.key }}",
+            "restore-keys": "${{ steps.tidy.outputs.prefix }}",
+        },
+    }
+    # Saved even after findings, since the clean entries remain valid.
+    save = {
+        "name": "Save clang-tidy results",
+        "if": (
+            "${{ !cancelled() && github.event_name == 'push' && "
+            + wanted
+            + " && steps.tidy-cache.outputs.cache-hit != 'true' }}"
+        ),
+        "uses": SAVE,
+        "with": {"path": TIDY_CACHE, "key": "${{ steps.tidy.outputs.key }}"},
+    }
+    variable = {
+        "HOUSE_TIDY_CACHE": "${{ " + wanted + " && '" + TIDY_CACHE + "' || '' }}",
+    }
+    return [resolve, restore], save, variable
+
+
+def events_condition(weekly, cached):
+    """Return the job's `if`, or nothing for a job that runs on every event."""
+    if weekly:
+        return {
+            "if": (
+                "${{ github.event_name == 'schedule' || "
+                "github.event_name == 'workflow_dispatch' || "
+                "github.event_name == 'repository_dispatch' }}"
+            ),
+        }
+    if cached:
+        # C++ lint also runs on the schedule, without the result cache.
+        return {}
+    return {"if": "${{ github.event_name != 'schedule' }}"}
+
+
 def job(repo, group, requirement, image):
     weekly = requirement.get("schedule") == "weekly"
+    cached = caches_tidy(repo, group) and not weekly
+    restored, save, variable = tidy_cache(group)
     has_tests = (
         group == "standards"
         and "python" in repo.config["house"]["languages"]
@@ -187,12 +265,16 @@ def job(repo, group, requirement, image):
             "uses": SAVE,
             "with": {"path": APT_PATHS, "key": key},
         },
+        *(restored if cached else []),
         *(
             {"name": f"Prepare {group} input {number}", "run": command}
             for number, command in enumerate(requirement.get("prepare", []), 1)
         ),
         {"name": "Check " + group, "run": "python3 dev.py check --ci --group " + group},
     ]
+    if cached:
+        steps[-1]["env"] = variable
+        steps.append(save)
     if has_tests:
         steps.append(
             {
@@ -202,13 +284,7 @@ def job(repo, group, requirement, image):
         )
     value = {
         "runs-on": RUNNER,
-        "if": (
-            ("${{ github.event_name == 'schedule' || "
-                "github.event_name == 'workflow_dispatch' || "
-                "github.event_name == 'repository_dispatch' }}")
-            if weekly
-            else "${{ github.event_name != 'schedule' }}"
-        ),
+        **events_condition(weekly, cached),
         "concurrency": {
             "group": (
                 "${{ github.workflow }}-" + group
@@ -280,7 +356,9 @@ def model(repo):
         "workflow_dispatch": {},
         "repository_dispatch": {},
     }
-    if any(item.get("schedule") == "weekly" for item in requirements.values()):
+    if any(
+        item.get("schedule") == "weekly" for item in requirements.values()
+    ) or any(caches_tidy(repo, group) for group in groups):
         events["schedule"] = [{"cron": "17 3 * * 1"}]
     return {
         "name": "Checks",
