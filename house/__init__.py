@@ -1,4 +1,4 @@
 # SPDX-License-Identifier: MIT
 """Repository-pinned development tools."""
 
-VERSION = "0.4.8"
+VERSION = "0.4.9"
