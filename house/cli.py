@@ -17,6 +17,7 @@ from house.providers import get
 from house.registry import builtin
 from house.runner import Runner, execute, exit_code
 from house.sync import sync
+from house.trees import build_root_notice
 
 logger = logging.getLogger(__name__)
 
@@ -327,6 +328,9 @@ def announce_exclusions(repo):
 
 def run_check(engine, args):
     announce_exclusions(engine.repo)
+    notice = build_root_notice()
+    if notice:
+        print(notice, file=sys.stderr)
     groups = tuple(group for value in args.group for group in value.split(","))
     if args.listed:
         entries = engine.listed(groups, all_groups=args.all_groups)

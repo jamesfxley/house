@@ -7,7 +7,7 @@ from house.api import Finding, Result
 from house.core import CannotRunError
 from house.gates.compile_db import merge
 from house.tools import diagnostic, run, warning
-from house.trees import configure_args, trees
+from house.trees import BUILD_ROOT, build_root, configure_args, trees
 
 COMPLETE = "# dev.py: every source compiled in a clean build"
 
@@ -19,9 +19,20 @@ def configure_tree(repo, tree):
     or None in its place when the configure is clean.
     """
     directory = tree.directory(repo)
-    if not directory.resolve().is_relative_to(repo.root.resolve()):
-        raise CannotRunError("build tree must remain in the checkout")
-    directory.mkdir(parents=True, exist_ok=True)
+    root = build_root()
+    if not directory.resolve().is_relative_to((root or repo.root).resolve()):
+        raise CannotRunError(
+            "build tree must remain in the checkout"
+            + ("" if root is None else " or build root"),
+        )
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        if root is None:
+            raise
+        raise CannotRunError(
+            f"{BUILD_ROOT} cannot hold {directory}: {error.strerror}",
+        ) from error
     (directory / "build.log").write_text(
         "# incomplete: configure/build has not finished\n",
         encoding="utf-8",

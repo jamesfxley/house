@@ -225,7 +225,8 @@ pushed, the hosted checks on its pull request, or on a push to `main`, are the
 backstop.
 
 `python3 dev.py build [--tree NAME]` configures enabled trees and runs a clean
-compilation plus CTest. Host uses `build/`; declared profiles use `build-NAME/`.
+compilation plus CTest. Host uses `build/` and declared profiles use
+`build-NAME/`, in the checkout unless `HOUSE_BUILD_ROOT` is set (below).
 A declared `house_cxx_declare_fuzzers_option(PREFIX)` also enables a fuzz tree
 using pinned Clang. `BUILD_ARGS` contributes one CMake argument per line, so
 spaces survive. A nonempty `BUILD_TYPE` overrides the type; an existing cache
@@ -260,6 +261,23 @@ without the cache, and an `uncached:` line in the verdict names each reason;
 neither fails lint. Deleting the directory is always safe. AR-28 in the
 [technical specification](docs/technical-specification.md) defines the key,
 those reasons and the known limits.
+
+`HOUSE_BUILD_ROOT` places every C++ tree outside the checkout, for a checkout on
+a slow or shared file system. Set it to an absolute path; unset or empty, trees
+stay in `build` and `build-<name>` beside the sources. Trees go under
+`<root>/<key>/build` and `<root>/<key>/build-<name>`, where `<key>` is the
+checkout directory's name, `-` and 12 hexadecimal digits of the SHA-256 of the
+checkout's resolved path, so two checkouts never share trees. A leading `~`
+expands. A moved or renamed checkout gets a new key and leaves its old trees for
+you to delete; two machines that share one root through the same checkout path
+share trees. Set the variable the same way for every command, for example in
+the container environment. With the variable set, lint returns 2 when the
+merged `compile_commands.json` names a directory in no enabled tree; lint with
+it unset does not detect a database written under a root. `check` prints
+`build trees under <root> (HOUSE_BUILD_ROOT)` to standard error. The merged
+`compile_commands.json` stays at the checkout root, and the synced container
+settings still name `build` there; neither follows the variable. AR-30 in the
+[technical specification](docs/technical-specification.md) defines the rule.
 
 C++ formatter/analyser major versions come from `config/.clang-version`; Ruff's
 exact version comes from `config/ruff.toml`. Missing or mismatched tools return
