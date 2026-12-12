@@ -11,7 +11,7 @@ from pathlib import Path
 
 from house.api import Finding, Result
 from house.core import CannotRunError
-from house.gates.common import Always
+from house.gates.common import Always, whole_index
 from house.tools import diagnostic, run, warning
 from house.trees import configure_args, tests_prefix, trees
 
@@ -20,7 +20,7 @@ PRODUCER = ("producer-configure", "producer-build", "producer-install")
 
 def consumer_sources(repo, tree):
     sources = []
-    tracked = set(repo.tracked())
+    tracked = whole_index(repo)
     for name, package in repo.packages.items():
         modes = package.get("modes", {})
         default = (
@@ -168,7 +168,7 @@ def squashed(text):
 
 def case_sources(repo, tree):
     """Return (package, case, consumer source directory) for the tree's cases."""
-    tracked = set(repo.tracked())
+    tracked = whole_index(repo)
     found = []
     for name, package in repo.packages.items():
         for case in package.get("consumer_cases", ()):

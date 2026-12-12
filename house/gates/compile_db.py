@@ -8,7 +8,7 @@ from pathlib import Path
 
 from house.api import Finding
 from house.core import CannotRunError, read
-from house.gates.common import Always, verdict
+from house.gates.common import Always, verdict, whole_index
 from house.tools import cxx_applies
 from house.trees import trees
 
@@ -19,7 +19,7 @@ UNITS = {".c", ".cc", ".cpp", ".cxx"}
 def lintable(repo, suffixes=UNITS):
     exclusions = []
     path = Path(".lintignore")
-    if path in repo.tracked():
+    if path in whole_index(repo):
         for raw in repo.read(path).splitlines():
             line = raw.split("#", 1)[0].strip()
             if line:

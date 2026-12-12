@@ -316,7 +316,17 @@ def provider_arguments(args):
     return []
 
 
+def announce_exclusions(repo):
+    """Print each `house.exclude` entry, so an exclusion is never silent."""
+    for entry in repo.config["house"]["exclude"]:
+        print(
+            f"excluded from owned-source gates: {entry} (house.toml)",
+            file=sys.stderr,
+        )
+
+
 def run_check(engine, args):
+    announce_exclusions(engine.repo)
     groups = tuple(group for value in args.group for group in value.split(","))
     if args.listed:
         entries = engine.listed(groups, all_groups=args.all_groups)

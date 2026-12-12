@@ -6,7 +6,8 @@ runner. A gate can report a finding or unavailable evidence while the other
 gates still run.
 
 Language metadata controls source identification. Indexed files exclude
-gitlinks. Families extend only `house.api`. The `sync` command renders copies
+gitlinks, the platform path and the paths `house.exclude` names (AR-29).
+Families extend only `house.api`. The `sync` command renders copies
 from platform-owned inputs, and `synced-files` compares them with the indexed
 destination files.
 

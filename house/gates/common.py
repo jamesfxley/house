@@ -4,7 +4,7 @@
 from pathlib import Path
 
 from house.api import Finding, Result
-from house.core import CannotRunError
+from house.core import CannotRunError, tracked
 
 
 def verdict(rule, findings, message):
@@ -23,10 +23,19 @@ def no_args(argv):
         raise CannotRunError(f"unsupported arguments: {list(argv)}")
 
 
+def whole_index(repo):
+    """Return every indexed path outside the platform, ignoring `house.exclude`.
+
+    Configuration inputs and House's own copies are read from here, so an
+    exclusion cannot switch them off (AR-29).
+    """
+    return set(tracked(repo.root, repo.config["house"]["platform"]))
+
+
 def optional(repo, path):
     """Read an optional file, treating a tracked missing input as unreadable."""
     path = Path(path)
-    if path in repo.tracked() or (repo.root / path).exists():
+    if path in whole_index(repo) or (repo.root / path).exists():
         return repo.read(path)
     return ""
 

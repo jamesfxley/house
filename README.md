@@ -26,7 +26,7 @@ submodule initialisation command.
 | Gate | Module | Coverage |
 |---|---|---|
 | `synced-files` | `house.gates.synced_files` | Copied root files and workflow equal generated output |
-| `deviations` | `house.gates.deviations` | Suppression counts and one ratcheting ceiling per language |
+| `deviations` | `house.gates.deviations` | Suppression counts, one ratcheting ceiling per language and a register row for each `house.exclude` entry |
 | `doc-links` | `house.gates.doc_links` | Tracked relative Markdown targets, including paths inside submodules |
 | `spdx` | `house.gates.spdx` | Provider licence identifiers on owned sources; `--fix` inserts missing identifiers |
 | `commits` | `house.gates.commits` | Every selected commit: message format and no trailers |
@@ -126,8 +126,9 @@ additional gate lists. `[sync]` selects `files`, structured `overlay` data and
 explicit scalar `replace` lists. `[ci]` selects `container`, `container_user`,
 `skip`, `require` and `axes`; see [generated CI](#generated-ci). `[context]`
 registers `config_directories`; see [context](#agent-conveniences). `[house]`
-declares `platform`, `languages`, `licence`, `repository` and `toolchains`. A
-family file cannot set `house.repository` or `house.toolchains`.
+declares `platform`, `languages`, `licence`, `repository`, `toolchains` and
+`exclude`. A family file cannot set `house.repository`, `house.toolchains` or
+`house.exclude`; see [excluded paths](docs/usage-guide.md#excluded-paths).
 
 ### Suppression budget
 
@@ -149,8 +150,10 @@ nested configuration count, excluding C++ comment text. String literals do not
 count. Missing language ceilings mean zero. Counts above ceilings fail; lower
 counts report `lower LANGUAGE to COUNT`. `gate deviations --ratchet` writes
 those lower ceilings only when every package passes. The gate does not check the
-approval, check names, reasons or deviation register required by that policy;
-review covers them.
+approval, check names, reasons or deviation register required by that policy,
+except that each `house.exclude` entry needs a Scope item in
+`docs/deviations.md`; review covers the rest. While an exclusion finding stands,
+`--ratchet` writes no ceiling.
 
 ## Development
 
