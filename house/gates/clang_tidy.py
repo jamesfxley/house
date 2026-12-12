@@ -18,7 +18,7 @@ from house.gates.common import verdict
 from house.gates.compile_db import DATABASE, arguments, entries, lintable, source
 from house.prose import C_FAMILY
 from house.tools import clang, diagnostic, run, warning
-from house.trees import trees
+from house.trees import BUILD_ROOT, build_root, trees
 
 
 def worker_count():
@@ -775,6 +775,26 @@ class Analyser:
         return None if fault is None else Finding(path, 0, "CXX-01.5", fault)
 
 
+def check_owned_directories(repo, selected, resolved):
+    """Refuse, with `HOUSE_BUILD_ROOT` set, an entry in none of the trees.
+
+    A merged database written under another setting names trees that the
+    current one does not give, so lint would apply no profile to them.
+    """
+    if build_root() is None:
+        return
+    directories = [tree.directory(repo).resolve() for tree in resolved]
+    for entry in selected:
+        directory = Path(entry["directory"]).resolve()
+        if not any(directory.is_relative_to(tree) for tree in directories):
+            raise CannotRunError(
+                f"compile entry for {entry['file']} names {directory}, which "
+                "is in no enabled build tree; the database was written under "
+                f"another {BUILD_ROOT} value or tree selection. Build and lint "
+                f"must see the same {BUILD_ROOT} and tree settings",
+            )
+
+
 def tidy(repo, tree_name=None):
     resolved = trees(repo)
     tool = clang(repo, "clang-tidy")
@@ -803,6 +823,7 @@ def tidy(repo, tree_name=None):
             "compile database coverage checked",
         )
     selected = [by_source[(repo.root / path).resolve()] for path in units]
+    check_owned_directories(repo, selected, resolved)
     contexts = header_contexts(repo, selected, tree_name, resolved)
     cache = ResultCache.configured(repo, tool)
     analyser = Analyser(repo, tool, cache)

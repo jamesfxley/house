@@ -15,7 +15,18 @@ For C++, run `python3 dev.py build`, `python3 dev.py format --check`, and
 `python3 dev.py lint`. `build --configure-only` writes the compile databases
 lint needs without compiling. Set `HOUSE_TIDY_CACHE` to a directory to skip
 units and headers whose clean result is recorded there; lint is uncached
-without it. A full build group also checks its compile database and complete
+without it. Set `HOUSE_BUILD_ROOT` to an absolute directory, where a leading `~`
+expands, to keep every C++ tree outside the checkout, under
+`<root>/<checkout name>-<digest>/build` and `build-<name>`; `check` then prints
+the root to standard error. Set it the same way for every command, for example
+in the container environment. With the variable set, lint returns 2 when the
+merged `compile_commands.json` names a directory in no enabled tree; lint with
+it unset does not detect a database written under a root. A moved or renamed
+checkout gets a new key and leaves its old trees for you to delete, and two
+machines that share one root through the same checkout path share trees. The
+merged `compile_commands.json` stays at the checkout root, and the synced
+container configuration still names `build` in the checkout. A full build group
+also checks its compile database and complete
 warning logs. `gate api-docs` checks the package Doxyfiles. Clang tooling must
 match the pinned major; Python lint uses the pinned Ruff version. A valid input
 is UTF-8. Unavailable tools or unreadable inputs return 2; reported faults

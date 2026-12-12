@@ -368,6 +368,35 @@ ceiling. With no entries the gate shall behave as before. Where this requirement
 and AR-19 meet, this one governs the exclusion register link; AR-19 leaves the
 rest of the register to review.
 
+**AR-30** — When HOUSE_BUILD_ROOT is set and not empty, every C++ tree shall be
+placed under that directory and not in the checkout. The value shall be an
+absolute path to an existing directory or to one that configuring a tree may
+create, after a leading `~` expands as for HOUSE_TIDY_CACHE; a relative value,
+or one naming a file, shall be refused with a message naming the variable, and
+so shall a directory that configuring cannot create. The host tree shall be
+`<root>/<key>/build` and any other tree `<root>/<key>/build-<name>`, where
+`<key>` is the checkout directory's name, `-`, and the first 12 hexadecimal
+digits of the SHA-256 of the checkout root's resolved path, so two checkouts
+never share trees. A moved or renamed checkout therefore has a new key and
+leaves its old trees for the user to delete, and two machines that share one
+root through the same checkout path share trees. One function shall give each
+tree's directory, and build, build-warnings, the compile database merge, lint,
+the profile selection and configure arguments shared with the consumer gate, and
+the fuzz and sanitize trees shall read it. A configured tree shall resolve
+inside the root, or inside the checkout when the variable is unset. With the
+variable set, lint shall return 2, naming it, when a compile entry for a linted
+source names a directory in no enabled tree, as a merged database written under
+another value or tree selection does; build and lint shall see the same value.
+Lint with the variable unset does not detect a database written under a root.
+`check`, with or without `--list`, shall print `build trees under <root>
+(HOUSE_BUILD_ROOT)` to standard error when the variable is set and nothing when
+it is not. Unset or empty, the variable shall leave every path, output and
+generated file unchanged. The merged `compile_commands.json` shall stay at the
+checkout root, where `.clangd` finds it, and name the directories under the
+root. The synced `cmake.buildDirectory` and exclusion patterns of the container
+configuration still name `build` in the checkout and do not follow the variable.
+HOUSE_TIDY_CACHE names its own directory and does not follow it.
+
 ## Traceability matrix
 
 The rows name the tests and the criteria below.
@@ -402,6 +431,8 @@ The rows name the tests and the criteria below.
 | AR-27 | `test_apt_cache.py` renders the pinned restore and save steps, the key of runner image, ISO week and package digest, run as a shell script to give a key with the week and an empty key for an empty digest, and the save condition that excludes an exact hit; checks that the digest follows the package list and pinned versions and is empty when nothing is missing; checks the `apt-get` arguments with and without the cache directory, the skipped `update` for cached lists and the update and retry after a failed install; checks that a warning in the first install from cached lists fails at once, with no update and no second install, and that a warning still fails preparation; selects cross entries by the gates of a group, with a repository gate and `prepare` selecting them; and checks through `toolchain_command` that `--group` selects the packages and digest and that `--apt-cache` reaches install expanded and absolute. |
 | AR-28 | `test_tidy_cache.py` reuses clean results from a flat store, keeps stale entries without hitting them, and misses on a changed dependency, `NOLINT` comment, marker for a file that appears, shadowing header, changed preprocessed output, new `.clang-tidy` above a dependency or changed one in a parent directory, response file, configuration, version, analyser binary, cache format, argument, profile environment or compile entry; checks the folded, dependency-free probe command on the pinned driver with its resource directory, analyser macro, `-v` and path as invoked, the target and driver mode inferred from compiler names, files found only by `__has_include`, marker unescaping, reported configuration files, the analyser's own option names and response files, and the tool identity, including libLLVM beside a resolved libclang-cpp; checks that the LLVM release the program-name rules follow is the one `config/.clang-version` pins; analyses without storing, naming each reason and count in one `uncached:` line, for configured extra arguments, a leading target or driver mode, an analyser response file or file system overlay, a Clang configuration file the probe reads, a bare compiler or one outside the driver's directory, an analyser in another directory, a missing driver, an unwritable directory, a key that is not UTF-8 and a command that cannot be preprocessed, while a trailing target and a relative compiler in the driver's directory stay cached; never records findings or a file edited during analysis; takes a relative directory from the checkout and expands `~`; and stays off when unset or empty. In `test_language_gates.py`, `test_tidy_cache_reuses_real_clean_results` hits on a second real run and misses after a `NOLINT` edit; `test_tidy_cache_key_follows_real_shadowing_and_has_include`, `test_tidy_cache_key_follows_a_file_reached_only_under_the_analyser` and `test_tidy_cache_probe_sees_what_clang_tidy_sees_for_a_gcc_named_entry` repeat key checks with the pinned Clang, the last for `g++` and `arm-none-eabi-g++` entries beside the driver; `test_tidy_cache_leaves_a_compiler_with_its_own_gcc_uncached` shows clang-tidy searching a GCC installation beside a linked `g++` that the cache then leaves uncached, and `test_tidy_cache_probe_searches_from_the_drivers_path_as_invoked` shows the probe finding the same installation and the analyser's resource directory through a linked driver. `test_tidy_cache_leaves_an_explicit_clang_configuration_uncached` and `test_tidy_cache_leaves_a_default_clang_configuration_uncached` show clang-tidy reporting `-Wshadow` from a `--config` file in the entry and from `clang++.cfg` beside a linked `clang++`, which the cache then leaves uncached, and `test_tidy_cache_leaves_an_analyser_file_system_overlay_uncached` shows the cache leaving a run with `--vfsoverlay` uncached with the pinned tools. `test_workflow.py` checks the step order, the pinned restore and save steps, the key script's runner, week, cell and commit, the event and exact-hit conditions, the variable on the check, the scheduled lint run, and the absence of the cache from weekly lint, Python lint and other jobs. |
 | AR-29 | `test_exclude.py` checks that `Repo.tracked` omits exactly the paths a directory, glob, root-level glob and `**` glob name, with and without positive patterns and beside the platform path, never restores a path through a pattern, and that the default is empty; refuses each malformed value, including a backslash, a separator character, a control character and surrounding whitespace, naming `house.exclude`, and a family file that sets it; shows each pathspec environment switch leaving the owned-path listing, with and without a positive pattern, unchanged; shows the spdx gate passing when only an excluded path is defective and failing without the exclusion; shows `synced-files` unaffected by an exclusion of a synced file; shows `.lintignore` and `exclude` narrowing the lintable sources together and an exclusion never switching off `.lintignore` or an optional input, an indexed optional input missing from the tree being unreadable, and an exclusion of a consumer directory leaving `consumer_sources` and `case_sources` unchanged; shows doc-links not reading an excluded Markdown file while a link into it resolves; checks the lines printed to standard error for `check --list` and a run, their absence without entries, the unchanged header at the start of `--list` standard output and the announcement before any gate output; and checks the deviations gate for a missing file, a missing row, an entry that appears in only one row, a row that names the entry outside its Scope cell, a fenced example table, a fence that only the same character at least as long closes, a whitespace-only register, a table without a `Check` header, a data row reading `Scope`, a register under an excluded path, no lowered ceiling written while a finding stands and a complete register, and its unchanged result with no entries. |
+
+| AR-30 | `test_build_root.py` gives today's paths for an unset or empty variable; places each tree under `<root>/<key>`; expands a leading `~`; refuses a relative value, a file, a root that configuring cannot create, a tree that resolves outside the root through a symlink in the tree or in its parent, and, for lint, a compile entry in no tree; keeps the key stable for one checkout, different for two and the same through a symlinked checkout path; resolves one directory for the host and sanitize trees, configure and build, configure arguments, the compile database merge, build-warnings, lint's profile selection and arguments, and lint's per-tree database; leaves the tidy cache location alone; and prints the standard-error line only when the variable is set. |
 
 ### AR-1 verification
 
@@ -778,3 +809,44 @@ configuration before digest selection.
   `test_ratchet_writes_no_ceiling_while_an_exclusion_finding_stands`
   and `test_the_deviations_gate_is_unchanged_without_an_exclusion`;
   the register link, the missing file, the table rules and the ratchet.
+
+### AR-30 verification
+
+Each item is a test in `test_build_root.py`.
+
+- `test_unset_or_empty_keeps_the_trees_in_the_checkout`: an unset or empty
+  variable gives `build` and `build-<name>` in the checkout.
+- `test_a_set_root_holds_each_tree_under_the_checkout_key`: trees sit under
+  `<root>/<name>-<12 digits>`.
+- `test_a_relative_root_is_refused_naming_the_variable`: relative values,
+  including an unknown `~user`, are refused with the variable named.
+- `test_a_leading_tilde_expands_before_the_absolute_rule`: `~/trees` gives the
+  home directory's `trees`.
+- `test_a_root_that_is_a_file_is_refused`: a file is refused.
+- `test_the_key_is_stable_for_one_root_and_differs_for_two`: one checkout keeps
+  its key and two checkouts of one name differ.
+- `test_the_key_uses_the_resolved_checkout_path`: a symlinked checkout path
+  gives the digest of the real path.
+- `test_every_reader_resolves_the_same_directory`: configure, build log,
+  configure arguments, the compile database merge, build-warnings, lint
+  profile variables and the sanitize tree use one directory, and nothing is
+  written to the checkout's `build`.
+- `test_the_tidy_cache_location_does_not_follow_the_root`: the cache stays at
+  its own directory.
+- `test_a_symlink_out_of_the_root_is_still_refused`: a tree symlinked out of
+  its parent is refused.
+- `test_a_tree_parent_symlinked_out_of_the_root_is_refused`: a `<root>/<key>`
+  symlinked out of the root is refused and nothing is created there.
+- `test_a_root_that_cannot_be_created_is_refused_naming_the_variable`: a path
+  through a file fails with the variable and the path named.
+- `test_lint_reads_the_tree_arguments_by_the_rooted_directory`: lint's profile
+  arguments match an entry in the rooted tree and not one in the checkout's
+  `build`.
+- `test_lint_of_one_tree_reads_that_trees_database`: `lint --tree` reads the
+  database in the rooted tree.
+- `test_lint_cannot_run_on_a_database_written_under_another_setting`: an entry
+  in no tree fails naming the variable and the same value for build and lint.
+- `test_lint_accepts_a_database_written_under_the_current_setting`: an entry in
+  the rooted tree passes.
+- `test_the_check_prints_one_stderr_line_only_when_the_root_is_set`: the notice
+  appears only when set, and a relative value fails the run.

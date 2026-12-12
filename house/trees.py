@@ -1,14 +1,61 @@
 # SPDX-License-Identifier: MIT
 """Resolve host, fuzz and declared profile trees without family assumptions."""
 
+import contextlib
+import hashlib
 import os
 import re
 import sys
 from dataclasses import dataclass
+from pathlib import Path
 
 from house.config import extension_module
 from house.core import CannotRunError, read
 from house.tools import clang
+
+BUILD_ROOT = "HOUSE_BUILD_ROOT"
+
+
+def build_root():
+    """Return the directory that holds every checkout's trees, or None.
+
+    `HOUSE_BUILD_ROOT` unset or empty leaves the trees in the checkout. A
+    leading `~` expands, as for `HOUSE_TIDY_CACHE`, before the value must be
+    absolute.
+    """
+    value = os.environ.get(BUILD_ROOT, "")
+    if not value:
+        return None
+    root = Path(value)
+    # A `~` that cannot expand stays as written and is refused below.
+    with contextlib.suppress(RuntimeError):
+        root = root.expanduser()
+    if not root.is_absolute():
+        raise CannotRunError(f"{BUILD_ROOT} must be an absolute path, not {value!r}")
+    if root.exists() and not root.is_dir():
+        raise CannotRunError(f"{BUILD_ROOT} must name a directory: {value!r}")
+    return root
+
+
+def checkout_key(repo):
+    """Return the checkout's directory name, `-` and a digest of its resolved path.
+
+    Two checkouts of one repository therefore never share trees.
+    """
+    digest = hashlib.sha256(str(repo.root.resolve()).encode("utf-8")).hexdigest()
+    return f"{repo.root.name}-{digest[:12]}"
+
+
+def tree_parent(repo):
+    """Return the directory that holds `repo`'s trees."""
+    root = build_root()
+    return repo.root if root is None else root / checkout_key(repo)
+
+
+def build_root_notice():
+    """Return the line `check` prints when trees leave the checkout, or None."""
+    root = build_root()
+    return None if root is None else f"build trees under {root} ({BUILD_ROOT})"
 
 
 @dataclass(frozen=True)
@@ -18,7 +65,8 @@ class Tree:
     env: dict | None = None
 
     def directory(self, repo):
-        return repo.root / ("build" if self.name == "host" else "build-" + self.name)
+        leaf = "build" if self.name == "host" else "build-" + self.name
+        return tree_parent(repo) / leaf
 
 
 def profiles(repo):
