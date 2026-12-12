@@ -75,6 +75,14 @@ def exclusions(value, label):
             problem(label, f"{entry!r} is absolute; use a path under the repository")
         if ".." in parts:
             problem(label, f"{entry!r} has a '..' component; stay inside the checkout")
+        if "\\" in entry:
+            problem(label, f"{entry!r} has a backslash; write '/' between components")
+        if any(mark in entry for mark in ",;|`"):
+            problem(label, f"{entry!r} has ',', ';', '|' or a backtick")
+        if not entry.isprintable():
+            problem(label, f"{entry!r} has a control character")
+        if entry != entry.strip():
+            problem(label, f"{entry!r} has leading or trailing whitespace")
     return value
 
 

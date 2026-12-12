@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # The gate counts suppressions, lowers ceilings and links house.exclude entries to
 # register rows; review checks the rest of the register (AR-19, AR-29).
-"""Count suppressions against one ratcheting ceiling per language (EN-00.6)."""
+"""Count suppressions against one ceiling per language and link exclusions (EN-00.6)."""
 
 import fnmatch
 import re
@@ -143,21 +143,41 @@ def budgets(repo, path, counts, *, ratchet):
 
 
 REGISTER = Path("docs/deviations.md")
+SEPARATOR = re.compile(r"^\|?[\s:|-]+\|?$")
+FENCE = re.compile(r"^(`{3,}|~{3,})(.*)$")
+
+
+def fence_after(fence, marker):
+    """Return the open fence once a line with `marker` has been read."""
+    if not fence:
+        return marker[1] if marker else ""
+    closes = marker and marker[1][0] == fence[0] and not marker[2].strip()
+    return "" if closes and len(marker[1]) >= len(fence) else fence
 
 
 def registered_scopes(text):
-    """Return the items of every Scope cell in the register's tables."""
-    scopes, column = set(), None
+    """Return the items of every Scope cell in the register's tables.
+
+    A table counts only when its header row holds a `Check` cell and a `Scope`
+    cell. Separator rows, fenced code blocks and other tables add nothing. A
+    fence closes on the same character, at least as long as the opening one and
+    with no text after it; indented code and HTML comments are not recognised.
+    """
+    scopes, column, in_table, fence = set(), None, False, ""
     for raw in text.splitlines():
         line = raw.strip()
-        if not line.startswith("|"):
-            column = None
+        marker = FENCE.match(line)
+        inside = fence or marker
+        fence = fence_after(fence, marker)
+        if inside or not line.startswith("|"):
+            column, in_table = None, False
             continue
         cells = [cell.strip() for cell in line.strip("|").split("|")]
-        if column is None:
-            if "Scope" in cells:
+        if not in_table:
+            in_table = True
+            if "Check" in cells and "Scope" in cells:
                 column = cells.index("Scope")
-        elif column < len(cells):
+        elif column is not None and column < len(cells) and not SEPARATOR.match(line):
             for item in re.split(r"[,;]", cells[column].replace("`", "")):
                 scopes.add(item.strip())
     return scopes
@@ -168,17 +188,18 @@ def exclusion_findings(repo):
     entries = repo.config["house"].get("exclude", [])
     if not entries:
         return []
-    if not (repo.root / REGISTER).is_file():
+    text = optional(repo, REGISTER)
+    if not text.strip():
         return [
             Finding(
                 REGISTER,
                 0,
                 "EN-00.5",
-                f"{REGISTER} is missing; house.exclude entries need a row: "
+                f"{REGISTER} is missing or empty; house.exclude entries need a row: "
                 + ", ".join(entries),
             ),
         ]
-    scopes = registered_scopes(repo.read(REGISTER))
+    scopes = registered_scopes(text)
     return [
         Finding(
             REGISTER,

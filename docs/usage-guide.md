@@ -70,23 +70,36 @@ whole path, so none of House's gates applies.
 exclude = ["vendor/**", "third_party/", "**/*.generated.cpp"]
 ```
 
-An entry is a glob, not a prefix. `vendor/**` and `vendor/` name a directory
-and everything beneath it. `*` does not cross `/`, so `*.gen.cpp` names files at
-the repository root only; write `**/*.gen.cpp` for any depth. An entry may not be
-empty, absolute or contain a `..` component, and may not begin with `:`, so
-pathspec magic is not accepted; each fault makes `house.toml` malformed (exit 2)
-and names `house.exclude`. A family file cannot set the key. The `synced-files`
-gate and the targets that `doc-links` resolves still read the whole index, so
-an entry that matches a synced copy does not hide it.
+An entry is a glob, not a prefix, and matching is case-sensitive. `vendor/**`
+and `vendor/` name a directory and everything beneath it. `*` does not cross
+`/`, so `*.gen.cpp` names files at the repository root only; write
+`**/*.gen.cpp` for any depth. `["."]` or `["**"]` excludes every file and needs
+one register row. An entry may not be empty, absolute or contain a `..`
+component, and may not begin with `:`, so pathspec magic is not accepted. It may
+not contain a control character, a backslash, `,`, `;`, `|` or a backtick, nor
+begin or end with whitespace, because a register cell cannot hold them. Each fault makes
+`house.toml` malformed (exit 2) and names `house.exclude`. A family file cannot
+set the key. House ignores git's pathspec environment switches when it applies
+an entry.
 
-`check --list` and every `check` run print one line per entry before other
-output, for example `excluded from owned-source gates: vendor/** (house.toml)`,
-and nothing when the list is empty.
+The `synced-files` gate, the targets that `doc-links` resolves, the
+`.lintignore` file, optional configuration inputs and the consumer
+`CMakeLists.txt` check still read the whole index, so an entry that matches one
+of them does not switch it off.
+
+`check --list` and every `check` run write one line per entry to standard error
+before any gate output, for example
+`excluded from owned-source gates: vendor/** (house.toml)`, and nothing when the
+list is empty. Standard output is unchanged.
 
 An exclusion takes code out of the standard, so it needs a standing deviation.
 The `deviations` gate fails when an entry has no row in `docs/deviations.md`
-whose Scope cell names it verbatim, or when that file is missing. Items in a
-Scope cell are separated by commas or semicolons, and backticks are ignored.
+whose Scope cell names it verbatim, or when that file is missing or empty. The
+table needs a header row with both a Check and a Scope cell; example tables in
+fenced code blocks do not count, and indented code blocks and HTML comments
+are not recognised, so keep the table out of them. Items in a Scope cell are separated by commas
+or semicolons, and backticks are ignored. While such a finding stands,
+`gate deviations --ratchet` writes no lowered ceiling.
 The Check column names the exclusion, and the Rationale names the other
 standard:
 

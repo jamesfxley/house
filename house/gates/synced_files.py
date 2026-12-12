@@ -3,9 +3,8 @@
 
 from pathlib import Path
 
-from house import core
 from house.api import Finding
-from house.gates.common import Always, no_args, verdict
+from house.gates.common import Always, no_args, verdict, whole_index
 from house.sync import generated
 from house.workflow import WORKFLOW, render
 
@@ -18,7 +17,7 @@ class SyncedFiles(Always):
     def run(self, repo, argv):
         no_args(argv)
         # Synced files are House's own, so `house.exclude` does not hide them.
-        tracked = set(core.tracked(repo.root, repo.config["house"]["platform"]))
+        tracked = whole_index(repo)
         output = {**generated(repo), WORKFLOW: render(repo)}
         findings = []
         for name, content in output.items():

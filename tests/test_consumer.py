@@ -13,6 +13,7 @@ from house.core import CannotRunError
 from house.gates import consumer as gate
 from house.gates.consumer import (
     Consumer,
+    case_sources,
     consume,
     consumer_sources,
     producer_without_tests,
@@ -817,6 +818,17 @@ def test_cases_run_when_no_package_mode_installs(cases):
     result = case_run(cases)
     assert result.status == 0, result
     assert "cases: a:level (runs)" in result.message
+
+
+def test_an_exclusion_does_not_hide_the_consumer_sources(cases):
+    cases.config["house"]["exclude"] = ["libs/**/tests/consumer/**"]
+    assert not [p for p in cases.tracked() if "tests/consumer" in p.as_posix()]
+    declare_case(cases, name="level", source="cases/level")
+    assert [name for name, _ in consumer_sources(cases, Tree("host"))] == ["a", "b"]
+    declare_case(cases, name="own")
+    sources = case_sources(cases, Tree("host"))
+    found = [(name, case["name"]) for name, case, _ in sources]
+    assert found == [("a", "level"), ("a", "own")]
 
 
 def test_a_case_source_must_be_indexed(cases):
