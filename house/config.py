@@ -65,6 +65,19 @@ def relative(value, label):
     return Path(value).as_posix()
 
 
+def exclusions(value, label):
+    """Validate `house.exclude`: repository-relative git glob pathspecs, no magic."""
+    for entry in strings(value, label):
+        parts = entry.replace("\\", "/").split("/")
+        if entry.startswith(":"):
+            problem(label, f"{entry!r} starts with ':', which pathspec magic uses")
+        if entry.startswith(("/", "\\")) or PureWindowsPath(entry).drive:
+            problem(label, f"{entry!r} is absolute; use a path under the repository")
+        if ".." in parts:
+            problem(label, f"{entry!r} has a '..' component; stay inside the checkout")
+    return value
+
+
 def rows(value, label):
     if not isinstance(value, list):
         problem(label, "expected an array of tables")
@@ -462,7 +475,7 @@ def validate(raw):
     house = config.setdefault("house", {})
     keys(
         house,
-        {"platform", "languages", "licence", "repository", "toolchains"},
+        {"platform", "languages", "licence", "repository", "toolchains", "exclude"},
         "house",
     )
     house["platform"] = relative(
@@ -474,6 +487,7 @@ def validate(raw):
         problem("house.languages", f"supported providers: {sorted(SUPPORTED)}")
     text(house.setdefault("licence", "MIT"), "house.licence")
     strings(house.setdefault("toolchains", []), "house.toolchains")
+    exclusions(house.setdefault("exclude", []), "house.exclude")
     if "repository" in house and not URL.fullmatch(
         text(house["repository"], "house.repository"),
     ):

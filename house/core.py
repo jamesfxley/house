@@ -41,8 +41,15 @@ def foreign_git_environment():
     return {key: value for key, value in os.environ.items() if key not in names}
 
 
-def tracked(root: Path, platform: str, *patterns: str) -> tuple[Path, ...]:
-    rows = git(root, "ls-files", "--stage", "-z", "--", *patterns)
+def tracked(
+    root: Path,
+    platform: str,
+    *patterns: str,
+    exclude: tuple[str, ...] = (),
+) -> tuple[Path, ...]:
+    """List indexed paths outside the platform and the `exclude` glob pathspecs."""
+    skipped = tuple(f":(exclude,glob){entry}" for entry in exclude)
+    rows = git(root, "ls-files", "--stage", "-z", "--", *patterns, *skipped)
     found = []
     for row in rows.split("\0"):
         if not row:

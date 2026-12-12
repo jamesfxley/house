@@ -126,8 +126,9 @@ additional gate lists. `[sync]` selects `files`, structured `overlay` data and
 explicit scalar `replace` lists. `[ci]` selects `container`, `container_user`,
 `skip`, `require` and `axes`; see [generated CI](#generated-ci). `[context]`
 registers `config_directories`; see [context](#agent-conveniences). `[house]`
-declares `platform`, `languages`, `licence`, `repository` and `toolchains`. A
-family file cannot set `house.repository` or `house.toolchains`.
+declares `platform`, `languages`, `licence`, `repository`, `toolchains` and
+`exclude`. A family file cannot set `house.repository`, `house.toolchains` or
+`house.exclude`; see [excluded paths](docs/usage-guide.md#excluded-paths).
 
 ### Suppression budget
 

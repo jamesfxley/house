@@ -53,3 +53,52 @@ sync overlay and family routes. `house_cxx_enable_sanitizers(PREFIX)` declares
 House's sanitize tree; set `HOUSE_MATRIX_SANITIZE=address` or `thread` to run
 build:sanitize and lint:sanitize with Debug and that sanitizer. Standalone
 environments use `python3 dev.py toolchain install`.
+
+## Excluded paths
+
+Code under another coding standard can stay outside House's gates. Two settings
+narrow what the gates read; use the narrower one that suffices.
+
+`[house] exclude` takes git glob pathspecs relative to the repository root. A
+path that matches is not owned: spdx, format, lint, compile-db, build-warnings,
+api-docs, deviations, doc-links (as to the Markdown files it reads) and the
+tools that list owned files skip it. Use it when another standard governs the
+whole path, so none of House's gates applies.
+
+```toml
+[house]
+exclude = ["vendor/**", "third_party/", "**/*.generated.cpp"]
+```
+
+An entry is a glob, not a prefix. `vendor/**` and `vendor/` name a directory
+and everything beneath it. `*` does not cross `/`, so `*.gen.cpp` names files at
+the repository root only; write `**/*.gen.cpp` for any depth. An entry may not be
+empty, absolute or contain a `..` component, and may not begin with `:`, so
+pathspec magic is not accepted; each fault makes `house.toml` malformed (exit 2)
+and names `house.exclude`. A family file cannot set the key. The `synced-files`
+gate and the targets that `doc-links` resolves still read the whole index, so
+an entry that matches a synced copy does not hide it.
+
+`check --list` and every `check` run print one line per entry before other
+output, for example `excluded from owned-source gates: vendor/** (house.toml)`,
+and nothing when the list is empty.
+
+An exclusion takes code out of the standard, so it needs a standing deviation.
+The `deviations` gate fails when an entry has no row in `docs/deviations.md`
+whose Scope cell names it verbatim, or when that file is missing. Items in a
+Scope cell are separated by commas or semicolons, and backticks are ignored.
+The Check column names the exclusion, and the Rationale names the other
+standard:
+
+```text
+| Check | Scope | Rationale | Risk and mitigation | Approval | Review by |
+|---|---|---|---|---|---|
+| house exclude | `vendor/**` | Vendored code follows its upstream standard. | House gates do not read it. Mitigation: it is updated only from upstream. | approved by the maintainer | 2027-06-30 |
+```
+
+`.lintignore` is the narrower exclusion. It lists one pathspec per line, with
+`#` comments, and removes paths from compile-db coverage and from C++ lint only;
+every other gate still reads them. Use it for sources that a separate project
+builds and checks, but that House should still format, licence-check and count.
+Use `exclude` when no House gate should read the path. The two apply together, and
+a `.lintignore` entry needs no register row.

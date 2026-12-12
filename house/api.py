@@ -92,9 +92,17 @@ class Repo:
         return self.config.get("packages") or {"root": {"path": "."}}
 
     def tracked(self, *patterns: str) -> tuple[Path, ...]:
-        """Return owned indexed paths relative to the repository root."""
-        platform = self.config["house"]["platform"]
-        return core.tracked(self.root, platform, *patterns)
+        """Return owned indexed paths relative to the repository root.
+
+        Paths under the platform and those matching `house.exclude` are not owned.
+        """
+        house = self.config["house"]
+        return core.tracked(
+            self.root,
+            house["platform"],
+            *patterns,
+            exclude=tuple(house.get("exclude", ())),
+        )
 
     def read(self, path: Path | str) -> str:
         """Read a repository-relative path, or an explicitly absolute path."""

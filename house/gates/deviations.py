@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MIT
-# The gate counts suppressions and lowers ceilings; review checks registration (AR-19).
+# The gate counts suppressions, lowers ceilings and links house.exclude entries to
+# register rows; review checks the rest of the register (AR-19, AR-29).
 """Count suppressions against one ratcheting ceiling per language (EN-00.6)."""
 
 import fnmatch
@@ -141,15 +142,64 @@ def budgets(repo, path, counts, *, ratchet):
     return findings, "; ".join(report)
 
 
+REGISTER = Path("docs/deviations.md")
+
+
+def registered_scopes(text):
+    """Return the items of every Scope cell in the register's tables."""
+    scopes, column = set(), None
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line.startswith("|"):
+            column = None
+            continue
+        cells = [cell.strip() for cell in line.strip("|").split("|")]
+        if column is None:
+            if "Scope" in cells:
+                column = cells.index("Scope")
+        elif column < len(cells):
+            for item in re.split(r"[,;]", cells[column].replace("`", "")):
+                scopes.add(item.strip())
+    return scopes
+
+
+def exclusion_findings(repo):
+    """Require each `house.exclude` entry to appear in a Scope cell (AR-29)."""
+    entries = repo.config["house"].get("exclude", [])
+    if not entries:
+        return []
+    if not (repo.root / REGISTER).is_file():
+        return [
+            Finding(
+                REGISTER,
+                0,
+                "EN-00.5",
+                f"{REGISTER} is missing; house.exclude entries need a row: "
+                + ", ".join(entries),
+            ),
+        ]
+    scopes = registered_scopes(repo.read(REGISTER))
+    return [
+        Finding(
+            REGISTER,
+            0,
+            "EN-00.5",
+            f"house.exclude entry {entry!r} has no row with that Scope in {REGISTER}",
+        )
+        for entry in entries
+        if entry not in scopes
+    ]
+
+
 class Deviations(Always):
     name = "deviations"
     group = "standards"
-    rules = ("EN-00.6",)
+    rules = ("EN-00.5", "EN-00.6")
 
     def run(self, repo, argv):
         if argv not in {(), ("--ratchet",)}:
             raise CannotRunError("deviations supports only --ratchet")
-        findings, reports, pending = [], [], []
+        findings, reports, pending = exclusion_findings(repo), [], []
         all_paths = repo.tracked()
         for package in repo.packages.values():
             root = Path(package["path"])

@@ -319,6 +319,36 @@ and dispatched runs shall neither restore, use nor save the directory. Because
 the prefix names the ISO week, each week starts from an empty store, and
 GitHub's eviction of entries unused for seven days removes earlier weeks.
 
+**AR-29** — `[house] exclude` in `house.toml` shall be an optional array of
+nonempty strings, empty by default, each a git glob pathspec relative to the
+repository root. Configuration shall be unavailable, naming `house.exclude`, for
+a value that is not an array of distinct nonempty strings, for an absolute entry
+(a leading `/` or `\`, or a drive), for an entry with a `..` component, and for
+an entry that begins with `:`, so that no user pathspec magic is accepted. The
+setting shall belong to the repository: a family file shall not set it.
+`Repo.tracked` shall omit every path that matches an entry, as the owned-path
+listing does for the platform, using git's `exclude` and `glob` pathspec magic;
+`*` then does not cross `/`, so `**/*.ext` names a file type at any depth and
+`vendor/**` or `vendor/` names a directory. Every gate and tool that reads owned
+files shall therefore honour it: spdx, format, lint, compile-db, build-warnings,
+api-docs, deviations, doc-links as to the Markdown files it reads, the
+package-source lookups of consumer, `tools.owned`, `workflow.test_files` and
+the `.lintignore` selection. Two inputs shall not honour it. The `synced-files`
+gate shall list the whole index, because the copies it compares are House's own
+and an exclusion shall not hide drift in them. The `doc-links` target index
+shall list the whole index, because a link into an excluded path still resolves.
+`.lintignore` shall keep its behaviour, narrowing compile-db and lint only, and
+shall apply beside `exclude`.
+
+`check --list` and every `check` run shall print one line per entry, before any
+other output, in the form `excluded from owned-source gates: ENTRY (house.toml)`,
+and nothing when the array is empty. The `deviations` gate shall fail when an
+entry does not appear as an item of a Scope cell, items being separated by commas
+or semicolons and backticks being ignored, in a table row of `docs/deviations.md`,
+and when that file is missing while entries exist. Each finding names the
+entry, or the entries, and the file. With no entries the gate shall behave as
+before.
+
 ## Traceability matrix
 
 The rows name the tests and the criteria below.
@@ -352,6 +382,7 @@ The rows name the tests and the criteria below.
 | AR-26 | `test_toolchain.py` selects the three `arm-none-eabi` entries only with the opt-in, whatever the languages and profiles; names their package files and packages; refuses an entry with both or neither of `executable` and `file`, a `toolchain` entry with providers or profiles, a relative `file`, a `file` entry with a version or package and one without `apt`; reports present and missing cross entries by name from `doctor`; names missing file entries without `--system` and installs their packages with it; and refuses `toolchain run` of a file entry. `test_config.py` checks the default, the list form, the refusal in a family file and the unknown name. `test_workflow.py` renders the same workflow with and without the opt-in. |
 | AR-27 | `test_apt_cache.py` renders the pinned restore and save steps, the key of runner image, ISO week and package digest, run as a shell script to give a key with the week and an empty key for an empty digest, and the save condition that excludes an exact hit; checks that the digest follows the package list and pinned versions and is empty when nothing is missing; checks the `apt-get` arguments with and without the cache directory, the skipped `update` for cached lists and the update and retry after a failed install; checks that a warning in the first install from cached lists fails at once, with no update and no second install, and that a warning still fails preparation; selects cross entries by the gates of a group, with a repository gate and `prepare` selecting them; and checks through `toolchain_command` that `--group` selects the packages and digest and that `--apt-cache` reaches install expanded and absolute. |
 | AR-28 | `test_tidy_cache.py` reuses clean results from a flat store, keeps stale entries without hitting them, and misses on a changed dependency, `NOLINT` comment, marker for a file that appears, shadowing header, changed preprocessed output, new `.clang-tidy` above a dependency or changed one in a parent directory, response file, configuration, version, analyser binary, cache format, argument, profile environment or compile entry; checks the folded, dependency-free probe command on the pinned driver with its resource directory, analyser macro, `-v` and path as invoked, the target and driver mode inferred from compiler names, files found only by `__has_include`, marker unescaping, reported configuration files, the analyser's own option names and response files, and the tool identity, including libLLVM beside a resolved libclang-cpp; checks that the LLVM release the program-name rules follow is the one `config/.clang-version` pins; analyses without storing, naming each reason and count in one `uncached:` line, for configured extra arguments, a leading target or driver mode, an analyser response file or file system overlay, a Clang configuration file the probe reads, a bare compiler or one outside the driver's directory, an analyser in another directory, a missing driver, an unwritable directory, a key that is not UTF-8 and a command that cannot be preprocessed, while a trailing target and a relative compiler in the driver's directory stay cached; never records findings or a file edited during analysis; takes a relative directory from the checkout and expands `~`; and stays off when unset or empty. In `test_language_gates.py`, `test_tidy_cache_reuses_real_clean_results` hits on a second real run and misses after a `NOLINT` edit; `test_tidy_cache_key_follows_real_shadowing_and_has_include`, `test_tidy_cache_key_follows_a_file_reached_only_under_the_analyser` and `test_tidy_cache_probe_sees_what_clang_tidy_sees_for_a_gcc_named_entry` repeat key checks with the pinned Clang, the last for `g++` and `arm-none-eabi-g++` entries beside the driver; `test_tidy_cache_leaves_a_compiler_with_its_own_gcc_uncached` shows clang-tidy searching a GCC installation beside a linked `g++` that the cache then leaves uncached, and `test_tidy_cache_probe_searches_from_the_drivers_path_as_invoked` shows the probe finding the same installation and the analyser's resource directory through a linked driver. `test_tidy_cache_leaves_an_explicit_clang_configuration_uncached` and `test_tidy_cache_leaves_a_default_clang_configuration_uncached` show clang-tidy reporting `-Wshadow` from a `--config` file in the entry and from `clang++.cfg` beside a linked `clang++`, which the cache then leaves uncached, and `test_tidy_cache_leaves_an_analyser_file_system_overlay_uncached` shows the cache leaving a run with `--vfsoverlay` uncached with the pinned tools. `test_workflow.py` checks the step order, the pinned restore and save steps, the key script's runner, week, cell and commit, the event and exact-hit conditions, the variable on the check, the scheduled lint run, and the absence of the cache from weekly lint, Python lint and other jobs. |
+| AR-29 | `test_exclude.py` checks that `Repo.tracked` omits exactly the paths a directory, glob, root-level glob and `**` glob name, with and without positive patterns and beside the platform path, never restores a path through a pattern, and that the default is empty; refuses each malformed value naming `house.exclude` and a family file that sets it; shows the spdx gate passing when only an excluded path is defective and failing without the exclusion; shows `synced-files` unaffected by an exclusion of a synced file; shows `.lintignore` and `exclude` narrowing the lintable sources together; checks the printed lines for `check --list` and a run, and their absence without entries; and checks the deviations gate for a missing file, a missing row, an entry that appears in only one row, a row that names the entry outside its Scope cell and a complete register, and its unchanged result with no entries. |
 
 ### AR-1 verification
 
@@ -670,3 +701,39 @@ AR-15 user control: `test_container_user_applies_to_every_job_including_group_op
 checks every container job, including groups with their own options;
 `test_container_user_is_validated_independently_of_image_selection` checks the
 configuration before digest selection.
+
+### AR-29 verification
+
+- `test_exclude.py`:
+  `test_exclusion_drops_exactly_the_matching_paths`;
+  directory, glob and root-level glob entries drop the paths they name.
+- `test_exclude.py`:
+  `test_exclusion_combines_with_patterns_and_the_platform`
+  and `test_a_pattern_never_restores_an_excluded_path`;
+  `Repo.tracked` and `tools.owned` honour the exclusion beside patterns and the
+  platform.
+- `test_exclude.py`:
+  `test_exclusion_is_empty_by_default`;
+  the default is empty.
+- `test_exclude.py`:
+  `test_validation_refuses_a_malformed_entry_naming_the_key`
+  and `test_a_family_cannot_set_the_exclusion`;
+  each refusal names `house.exclude`.
+- `test_exclude.py`:
+  `test_a_gate_passes_when_only_an_excluded_path_is_defective`;
+  spdx fails on the defect without the exclusion and passes with it.
+- `test_exclude.py`:
+  `test_synced_files_ignore_the_exclusion`;
+  an excluded synced file is still compared.
+- `test_exclude.py`:
+  `test_lintignore_still_narrows_lint_beside_the_exclusion`;
+  the two selections apply together.
+- `test_exclude.py`:
+  `test_list_and_run_print_each_exclusion_once`
+  and `test_nothing_is_printed_without_an_exclusion`;
+  one line per entry, none when empty.
+- `test_exclude.py`:
+  `test_deviations_require_a_register_row_for_each_entry`,
+  `test_a_register_row_must_name_the_entry_in_its_scope_cell`
+  and `test_the_deviations_gate_is_unchanged_without_an_exclusion`;
+  the register link and the missing file.
