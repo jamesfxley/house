@@ -397,6 +397,17 @@ root. The synced `cmake.buildDirectory` and exclusion patterns of the container
 configuration still name `build` in the checkout and do not follow the variable.
 HOUSE_TIDY_CACHE names its own directory and does not follow it.
 
+**AR-31** — When `GTest::gtest_main` is not a target,
+`FETCHCONTENT_SOURCE_DIR_GOOGLETEST` is empty or not defined and the environment
+variable `HOUSE_GOOGLETEST_SOURCE_DIR` is not empty, `house_cxx_enable_gtest`
+shall take GoogleTest's source from that directory, with no download, when the
+first line of the directory's file `HOUSE_SOURCE` is House's GoogleTest URL and
+SHA-256 separated by one space. It shall stop configuration on a value that is
+not an absolute path, naming the value, and on a missing file or another first
+line, naming the directory, the file's absence or the line found, and the line
+expected. The directory shall not be stored in the CMake cache, so each
+configure reads the variable and the file again.
+
 ## Traceability matrix
 
 The rows name the tests and the criteria below.
@@ -433,6 +444,7 @@ The rows name the tests and the criteria below.
 | AR-29 | `test_exclude.py` checks that `Repo.tracked` omits exactly the paths a directory, glob, root-level glob and `**` glob name, with and without positive patterns and beside the platform path, never restores a path through a pattern, and that the default is empty; refuses each malformed value, including a backslash, a separator character, a control character and surrounding whitespace, naming `house.exclude`, and a family file that sets it; shows each pathspec environment switch leaving the owned-path listing, with and without a positive pattern, unchanged; shows the spdx gate passing when only an excluded path is defective and failing without the exclusion; shows `synced-files` unaffected by an exclusion of a synced file; shows `.lintignore` and `exclude` narrowing the lintable sources together and an exclusion never switching off `.lintignore` or an optional input, an indexed optional input missing from the tree being unreadable, and an exclusion of a consumer directory leaving `consumer_sources` and `case_sources` unchanged; shows doc-links not reading an excluded Markdown file while a link into it resolves; checks the lines printed to standard error for `check --list` and a run, their absence without entries, the unchanged header at the start of `--list` standard output and the announcement before any gate output; and checks the deviations gate for a missing file, a missing row, an entry that appears in only one row, a row that names the entry outside its Scope cell, a fenced example table, a fence that only the same character at least as long closes, a whitespace-only register, a table without a `Check` header, a data row reading `Scope`, a register under an excluded path, no lowered ceiling written while a finding stands and a complete register, and its unchanged result with no entries. |
 
 | AR-30 | `test_build_root.py` gives today's paths for an unset or empty variable; places each tree under `<root>/<key>`; expands a leading `~`; refuses a relative value, a file, a root that configuring cannot create, a tree that resolves outside the root through a symlink in the tree or in its parent, and, for lint, a compile entry in no tree; keeps the key stable for one checkout, different for two and the same through a symlinked checkout path; resolves one directory for the host and sanitize trees, configure and build, configure arguments, the compile database merge, build-warnings, lint's profile selection and arguments, and lint's per-tree database; leaves the tidy cache location alone; and prints the standard-error line only when the variable is set. |
+| AR-31 | `test_gtest_source.py` configures real projects against a stand-in GoogleTest that no download can produce: a matching `HOUSE_SOURCE` supplies the source, also when `FETCHCONTENT_SOURCE_DIR_GOOGLETEST` is given empty; a line naming another digest and a missing file stop configuration with the value and the expected line named; a relative value is refused; an explicit `FETCHCONTENT_SOURCE_DIR_GOOGLETEST` wins over a mismatching directory; an existing `GTest::gtest_main` target leaves the variable unread; and across reconfigures of one tree the cache entry stays empty, a broken file is refused and a changed directory is followed. |
 
 ### AR-1 verification
 

@@ -163,8 +163,13 @@ bootstrap.
 
 `house_cxx_enable_gtest` downloads GoogleTest 1.14.0 from GitHub at configure
 time, pinned by URL and SHA-256, unless a `GTest::gtest_main` target already
-exists. A network-free build provides that target first. Call the helper after
-sanitizer setup.
+exists. A network-free build provides that target first, or sets the
+environment variable `HOUSE_GOOGLETEST_SOURCE_DIR` to the absolute path of a
+copy of that release whose file `HOUSE_SOURCE` holds the pinned URL and SHA-256
+on its first line, separated by one space. Every configure reads the variable
+and checks the file again; a relative path, a missing file or another line stops
+configuration, and a non-empty `FETCHCONTENT_SOURCE_DIR_GOOGLETEST` takes
+precedence. Call the helper after sanitizer setup.
 
 With `VENDOR_SOURCES ON`, diagnostics reach owned target SOURCES through direct,
 alias and interface links, once per directory and only for the linked target.
