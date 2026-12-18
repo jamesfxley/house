@@ -461,12 +461,49 @@ macro(house_cxx_enable_gtest)
     include(CTest)
     enable_testing()
     if(NOT TARGET GTest::gtest_main)
+        set(_HOUSE_CXX_GTEST_URL https://github.com/google/googletest/archive/refs/tags/v1.14.0.zip)
+        set(_HOUSE_CXX_GTEST_SHA256 1f357c27ca988c3f7c6b4bf68a9395005ac6761f034046e9dde0896e3aba00e4)
         include(FetchContent)
         FetchContent_Declare(
             googletest
-            URL https://github.com/google/googletest/archive/refs/tags/v1.14.0.zip
-            URL_HASH SHA256=1f357c27ca988c3f7c6b4bf68a9395005ac6761f034046e9dde0896e3aba00e4
+            URL ${_HOUSE_CXX_GTEST_URL}
+            URL_HASH SHA256=${_HOUSE_CXX_GTEST_SHA256}
         )
+        # With a source directory FetchContent downloads nothing, so
+        # HOUSE_SOURCE is the only check that the directory holds the pinned
+        # release. The empty cache entry keeps FetchContent from caching the
+        # directory, so each configure reads the environment again.
+        if("${FETCHCONTENT_SOURCE_DIR_GOOGLETEST}" STREQUAL ""
+           AND NOT "$ENV{HOUSE_GOOGLETEST_SOURCE_DIR}" STREQUAL "")
+            set(HOUSE_CXX_GTEST_DIR "$ENV{HOUSE_GOOGLETEST_SOURCE_DIR}")
+            set(HOUSE_CXX_GTEST_WANT
+                "${_HOUSE_CXX_GTEST_URL} ${_HOUSE_CXX_GTEST_SHA256}")
+            if(NOT IS_ABSOLUTE "${HOUSE_CXX_GTEST_DIR}")
+                message(FATAL_ERROR
+                    "house_cxx_enable_gtest: HOUSE_GOOGLETEST_SOURCE_DIR is "
+                    "${HOUSE_CXX_GTEST_DIR}, not an absolute path.")
+            endif()
+            if(NOT EXISTS "${HOUSE_CXX_GTEST_DIR}/HOUSE_SOURCE")
+                message(FATAL_ERROR
+                    "house_cxx_enable_gtest: HOUSE_GOOGLETEST_SOURCE_DIR is "
+                    "${HOUSE_CXX_GTEST_DIR}, which has no HOUSE_SOURCE; "
+                    "expected '${HOUSE_CXX_GTEST_WANT}'. Rebuild the directory "
+                    "from House's pin, or unset the variable to download.")
+            endif()
+            file(STRINGS "${HOUSE_CXX_GTEST_DIR}/HOUSE_SOURCE"
+                 HOUSE_CXX_GTEST_FOUND LIMIT_COUNT 1)
+            if(NOT "${HOUSE_CXX_GTEST_FOUND}" STREQUAL "${HOUSE_CXX_GTEST_WANT}")
+                message(FATAL_ERROR
+                    "house_cxx_enable_gtest: HOUSE_GOOGLETEST_SOURCE_DIR is "
+                    "${HOUSE_CXX_GTEST_DIR}, whose HOUSE_SOURCE reads "
+                    "'${HOUSE_CXX_GTEST_FOUND}', not '${HOUSE_CXX_GTEST_WANT}'. "
+                    "Rebuild the directory from House's pin, or unset the "
+                    "variable to download.")
+            endif()
+            set(FETCHCONTENT_SOURCE_DIR_GOOGLETEST "" CACHE PATH
+                "When not empty, overrides where to find pre-populated content for googletest")
+            set(FETCHCONTENT_SOURCE_DIR_GOOGLETEST "${HOUSE_CXX_GTEST_DIR}")
+        endif()
         set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
         set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
         FetchContent_MakeAvailable(googletest)
