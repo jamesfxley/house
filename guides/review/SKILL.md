@@ -51,12 +51,20 @@ everywhere the changed policy applies, including sibling gates. Verify every
 specification, comment and message claim against the tree. Keep the fix bounded
 to the finding; wider cleanup needs a separate decision.
 
-Review a finding's fix once for introduced defects, then stop the review chain.
-A defect introduced by that fix needs a failing test and a mutation proving the
-test detects it, rather than another review cycle. For a prose or link
-correction, check the claim or target directly instead of inventing a code test.
-Rerun affected gates in the final state. Record pre-existing defects and any
-remaining unchecked scope in the handoff, without a ledger.
+Review each finding's fix for introduced defects, and repeat fix and review
+until a review finds no defect introduced by the change. Every finding counts as
+a defect here except one of wording or layout that misleads no reader; fix that
+without another review. No number of reviews ends the loop. When a defect of the
+same cause returns, or two successive reviews each find no fewer defects than
+the one before, stop patching and correct the design, within the approvals
+listed below. If either happens again after that, report the open findings for a
+decision.
+
+A defect introduced by a fix also needs a failing test and a mutation proving
+the test detects it. For a prose or link correction, check the claim or target
+directly instead of inventing a code test. Rerun affected gates in the final
+state. Record pre-existing defects and any remaining unchecked scope in the
+handoff, without a ledger.
 
 Close by separating ordinary corrections from decisions requiring approval:
 public API, dependency, suppression or deviation, version, destructive changes,
