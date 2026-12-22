@@ -681,6 +681,7 @@ def test_include_is_definition_only_and_helpers_reach_sibling_projects(project):
         "--trace-format=json-v1",
         "--trace-source=" + str(MODULE),
         "--trace-source=" + str(MODULE.with_name("house_context.cmake")),
+        "--trace-source=" + str(MODULE.with_name("house_warnings.cmake")),
         languages="NONE",
     )
     commands = [
@@ -777,6 +778,19 @@ def test_the_documented_refusal_example_passes(project):
     )
     project.compile()
     project.command("ctest", "--test-dir", str(project.build), "--no-tests=error")
+
+
+def test_the_documented_consumer_example_builds(project):
+    project.write("main.cpp", "int main() { return 0; }\n")
+    project.write("core.cpp", "int core() { return 0; }\n")
+    project.configure(
+        "add_library(synthetic_core STATIC core.cpp)\n"
+        "add_library(synthetic::core ALIAS synthetic_core)\n"
+        f"list(APPEND CMAKE_MODULE_PATH {json.dumps(MODULE.parent.as_posix())})\n"
+        + documented("include(house_consumer)"),
+    )
+    project.compile()
+    assert "-Werror" in project.compile_line("consumer", "main.cpp")
 
 
 @pytest.mark.skipif(

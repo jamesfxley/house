@@ -599,6 +599,17 @@ line of the output that contains `error:`, other than the compiler's source
 excerpt, contains the literal text `EXPECT`, read in the C locale. A missing or
 empty input, a successful build and any other failure shall fail it.
 
+**AR-40** — `house_cxx_strict_consumer(<target>)`, from
+`cxx/cmake/house_consumer.cmake`, shall set `NO_SYSTEM_FROM_IMPORTED` on the
+target, so that installed headers are not system headers, and compile the
+target's own sources with the warnings of `house_cxx_add_strict_target` and
+`-Werror`, keeping their other options. Sources that reach the target through a
+link interface shall keep their own options. An unknown target, a target
+without sources, a generator-expression source and an extra argument shall be
+configuration errors. Including the file shall define functions only and need
+neither `house.cmake` nor a build context. The consumer gate shall pass the
+pinned House's `cxx/cmake` as `CMAKE_MODULE_PATH` to every consumer project.
+
 ## Traceability matrix
 
 The rows name the tests and the criteria below.
@@ -644,6 +655,7 @@ The rows name the tests and the criteria below.
 | AR-37 | [Tests and criteria](#ar-37-verification) |
 | AR-38 | [Tests and criteria](#ar-38-verification) |
 | AR-39 | [Tests and criteria](#ar-39-verification) |
+| AR-40 | [Tests and criteria](#ar-40-verification) |
 
 ### AR-1 verification
 
@@ -1303,3 +1315,22 @@ The tests that compile are skipped where `arm-none-eabi-g++` is absent.
   real projects run with CTest.
 - `test_cmake.py`:
   `test_the_documented_refusal_example_passes`.
+
+### AR-40 verification
+
+- `test_cmake_consumer.py`:
+  `test_a_header_defect_passes_without_the_helper`,
+  `test_the_helper_finds_a_header_defect`,
+  `test_vendor_sources_keep_their_own_options`,
+  `test_the_warnings_are_those_of_the_strict_target`,
+  `test_later_sources_and_other_options_are_kept`,
+  `test_a_target_of_another_directory_is_reached`,
+  `test_helper_refusals_name_the_fault` and
+  `test_the_include_defines_functions_only`;
+  a consumer of an installed package.
+- `test_consumer.py`:
+  `test_a_consumer_includes_the_helper_from_the_gates_module_path`,
+  `test_a_case_consumer_gets_the_module_path_too` and
+  `test_a_consumer_that_reads_no_module_path_prints_no_warning`.
+- `test_cmake.py`:
+  `test_the_documented_consumer_example_builds`.

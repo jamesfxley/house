@@ -15,6 +15,10 @@ from house.gates.common import Always, whole_index
 from house.tools import diagnostic, run, warning
 from house.trees import configure_args, tests_prefix, trees
 
+# A consumer project may include House's consumer helper (AR-40).
+MODULE_PATH = "-DCMAKE_MODULE_PATH=" + (
+    Path(__file__).resolve().parents[2] / "cxx" / "cmake"
+).as_posix()
 PRODUCER = ("producer-configure", "producer-build", "producer-install")
 
 
@@ -152,6 +156,7 @@ def consumers(repo, tree, directory, sources, relocated):
             "Ninja",
             *configure_args(repo, tree, consumer, axes=False),
             "-DCMAKE_PREFIX_PATH=" + str(relocated),
+            MODULE_PATH,
             "-DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF",
             "-DCMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY=OFF",
         ]
@@ -218,6 +223,7 @@ def case_steps(repo, tree, case, source, directory):
         "Ninja",
         *configure_args(repo, tree, consumer, axes=False),
         "-DCMAKE_PREFIX_PATH=" + str(relocated),
+        MODULE_PATH,
         "-DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF",
         "-DCMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY=OFF",
         *case["consumer_args"],

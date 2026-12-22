@@ -580,6 +580,72 @@ def test_a_package_without_a_declared_tests_option_is_configured_as_before(packa
     assert producer_without_tests(packages, Tree("host")) == []
 
 
+def include_the_helper(rooted, write):
+    """Make the consumer strict through the module path the gate passes."""
+    consumer = rooted.read("tests/consumer/CMakeLists.txt")
+    write(
+        "tests/consumer/CMakeLists.txt",
+        consumer + "include(house_consumer)\nhouse_cxx_strict_consumer(consumer)\n",
+    )
+
+
+def narrow_in_the_header(rooted, write):
+    """Add a narrowing that only the consumer instantiates."""
+    write(
+        "include/rooted/value.hpp",
+        rooted.read("include/rooted/value.hpp")
+        + "namespace rooted { template <class T>\n"
+        "short narrow(T value) { return value; } }\n",
+    )
+    write(
+        "tests/consumer/main.cpp",
+        '#include "rooted/value.hpp"\n'
+        "int main() { return rooted::narrow(0); }\n",
+    )
+
+
+def test_a_consumer_includes_the_helper_from_the_gates_module_path(rooted, write):
+    include_the_helper(rooted, write)
+    entry = execute(rooted, Consumer())
+    assert entry.result.status == 0, entry.result
+    narrow_in_the_header(rooted, write)
+    entry = execute(rooted, Consumer())
+    assert entry.result.status == 1
+    assert "-Werror=conversion" in str(entry.result)
+
+
+def test_a_case_consumer_gets_the_module_path_too(rooted, write):
+    include_the_helper(rooted, write)
+    narrow_in_the_header(rooted, write)
+    package = rooted.config["packages"]["rooted"]
+    package["modes"] = {"host": "build-test"}
+    del package["consumer_executables"]
+    package["consumer_cases"] = [
+        {
+            "name": "strict", "tree": "host", "producer_args": [],
+            "consumer_args": [], "expect": "fails", "stage": "consumer-build",
+            "message": "-Werror=conversion",
+        },
+    ]
+    entry = execute(rooted, Consumer())
+    assert entry.result.status == 0, entry.result
+    assert "rooted:strict (refused at consumer-build)" in entry.result.message
+
+
+def test_a_consumer_that_reads_no_module_path_prints_no_warning(
+    rooted, monkeypatch,
+):
+    seen = recorded(monkeypatch)
+    entry = execute(rooted, Consumer())
+    assert entry.result.status == 0, entry.result
+    configured = [
+        (command, output) for command, output in seen
+        if any(str(word).startswith("-DCMAKE_MODULE_PATH=") for word in command)
+    ]
+    assert len(configured) == 1
+    assert "CMake Warning" not in configured[0][1]
+
+
 def declare_case(repo, package="a", **case):
     """Add a validated consumer case to a package of the synthetic repository."""
     case.setdefault("name", "sample")

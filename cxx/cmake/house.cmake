@@ -85,41 +85,8 @@ function(house_cxx_add_strict_target HOUSE_CXX_ARG_NAME)
 
     add_library(${HOUSE_CXX_ARG_NAME} INTERFACE)
 
-    set(HOUSE_CXX_STRICT_WARNINGS
-        -Wall
-        -Wextra
-        -Wpedantic
-        -Wshadow
-        -Wconversion
-        -Wsign-conversion
-        -Wformat=2
-        -Werror=format-security
-        -Wimplicit-fallthrough
-        -Wnull-dereference
-        -Wdouble-promotion
-        -Wcast-qual
-        -Wcast-align
-        -Wundef
-        -Wunused
-        -Wmisleading-indentation
-    )
-
-    set(HOUSE_CXX_STRICT_WARNINGS_CXX
-        -Wold-style-cast
-        -Woverloaded-virtual
-        -Wnon-virtual-dtor
-        -Wextra-semi
-    )
-
-    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-        list(APPEND HOUSE_CXX_STRICT_WARNINGS
-            -Wduplicated-cond
-            -Wduplicated-branches
-            -Wlogical-op
-            -Wtrampolines
-        )
-        list(APPEND HOUSE_CXX_STRICT_WARNINGS_CXX -Wuseless-cast)
-    endif()
+    _house_cxx_warning_flags(HOUSE_CXX_STRICT_WARNINGS
+                             HOUSE_CXX_STRICT_WARNINGS_CXX)
 
     if(HOUSE_CXX_STRICT_WERROR)
         list(APPEND HOUSE_CXX_STRICT_WARNINGS -Werror)
@@ -1210,3 +1177,4 @@ macro(house_cxx_declare_enum_option HOUSE_CXX_ARG_PREFIX)
 endmacro()
 
 include("${CMAKE_CURRENT_LIST_DIR}/house_context.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/house_warnings.cmake")

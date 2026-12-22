@@ -312,6 +312,28 @@ status, and a named program the build did not produce fails with that name.
 With no key nothing runs. Programs of every tree other than `host` are built and
 never run, because cross-compiled executables cannot run on the host.
 
+A consumer project may compile installed headers as a strict consumer does. The
+gate passes `CMAKE_MODULE_PATH`, so the project writes:
+
+```cmake
+add_executable(consumer main.cpp)
+target_link_libraries(consumer PRIVATE synthetic::core)
+include(house_consumer)
+house_cxx_strict_consumer(consumer)
+```
+
+`house_cxx_strict_consumer` sets `NO_SYSTEM_FROM_IMPORTED` on the target,
+because a compiler reports nothing in the system directories that imported
+targets otherwise give. It compiles the target's own sources with the warnings
+of `house_cxx_add_strict_target` and `-Werror`, after the options they already
+have, including sources added later in the same directory. Sources that arrive
+through a link interface, such as a vendor's, keep their own options. Only
+headers that the project includes are compiled. The include defines functions
+and needs neither `house.cmake` nor a build context. A project configured by
+hand passes `-DCMAKE_MODULE_PATH=<platform>/cxx/cmake`. An unknown target, a
+target without sources, a generator-expression source or a second argument stops
+the configuration.
+
 A package may declare further cases under `consumer_cases`. Each case installs the
 producer with its own arguments, relocates the prefix and configures a consumer
 from an indexed source, so a setting that changes what the installed package

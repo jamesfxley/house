@@ -117,7 +117,9 @@ package version boundaries against the
 [CMake API's compatibility contract](../../cxx/README.md). A successful in-tree
 alias build proves neither installed spelling nor compatibility. Profile
 consumers must use the profile's arguments; cross-compiled executables are built
-rather than run.
+rather than run. A consumer
+project calls `house_cxx_strict_consumer`, so that installed headers meet the
+strict warnings.
 
 For library version changes, update the declared package version, public header
 constants and their binding test together (EN-06.2). Tests compare constants
