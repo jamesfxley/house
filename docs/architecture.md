@@ -55,7 +55,9 @@ loads its House copy before any library bootstrap runs. The generated
 with the version read from the pinned commit, and is opt-in for standalone
 repositories; families are refused.
 Package modes determine the install obligations; profiles carry toolchains and
-environment. Source-tree helpers are not installed into consumer packages.
+environment. `house.cross` holds the two Arm core profiles and names the pinned
+toolchain file.
+Source-tree helpers are not installed into consumer packages.
 
 The context resolver uses the configured platform path, including non-default
 locations, and lists root-to-leaf instructions with overrides. Normative guides

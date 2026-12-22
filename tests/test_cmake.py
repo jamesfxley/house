@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from house.cross import CORTEX_M0PLUS_FLAGS, cross_profile
 from tests.cmake_support import MODULE, Project
 
 
@@ -754,6 +755,34 @@ def test_documented_cmake_example_builds_and_installs(project):
         str(project.root / "prefix"),
     )
     assert list((project.root / "prefix").rglob("syntheticConfig.cmake"))
+
+
+def documented(call):
+    """Return the CMake example of cxx/README.md that holds `call`."""
+    text = (MODULE.parent.parent / "README.md").read_text()
+    blocks = [part.split("```", 1)[0] for part in text.split("```cmake\n")[1:]]
+    (found,) = [block for block in blocks if call in block]
+    return found
+
+
+@pytest.mark.skipif(
+    shutil.which("arm-none-eabi-g++") is None,
+    reason="needs the arm-none-eabi cross toolchain",
+)
+def test_the_documented_probe_example_links(project):
+    project.write("probe.cpp", "int main() { return 0; }\n")
+    project.write("core.cpp", "int core() { return 0; }\n")
+    profile = cross_profile("t", CORTEX_M0PLUS_FLAGS)
+    project.configure(
+        "house_cxx_add_strict_target(synthetic_strict LANGUAGES CXX)\n"
+        "add_library(synthetic_core STATIC core.cpp)\n"
+        "add_library(synthetic::core ALIAS synthetic_core)\n"
+        + documented("house_cxx_add_cross_probe("),
+        *profile.cmake_args,
+        languages="CXX",
+    )
+    project.compile()
+    assert (project.build / "synthetic_probe.elf").is_file()
 
 
 def test_unavailable_fuzzer_warns_and_emits_no_target(project):

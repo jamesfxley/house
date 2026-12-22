@@ -53,6 +53,10 @@ See the [C++ API](../cxx/README.md) for the helpers, profile expectations and a 
 install/export example. A gate belonging to an undeclared provider is N/A;
 it needs no CI skip allowance.
 
+For a cross build, declare the `house.cross` trees and run
+`python3 dev.py build --tree cross-m33`; see
+[cross builds and probes](../cxx/README.md#cross-builds-and-probes).
+
 Use `python3 dev.py context src/example.cpp` to locate binding instructions and
 pinned chapters before work. It lists paths rather than duplicating rule text,
 and prints your House config directory, where `local.md` holds machine notes.

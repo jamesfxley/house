@@ -291,8 +291,8 @@ runs. A header that no unit includes fails the gate; an included header is also
 checked as a main file. Profiles may supply `HOUSE_CLANG_TIDY_ARGS` as a JSON
 string array in `env`, alongside compiler environment variables. House assumes
 no cross compiler unless a repository opts in to a declared toolchain (see
-[tool preparation](#tool-preparation-and-scaffolding)), and assumes no target or
-SDK.
+[tool preparation](#tool-preparation-and-scaffolding)) or declares a cross tree,
+and assumes no SDK or board.
 
 When `HOUSE_TIDY_CACHE` names a directory, C++ lint records each clean unit and
 header there and skips it while its key, a hash of every input that shapes the

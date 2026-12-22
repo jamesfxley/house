@@ -1020,6 +1020,61 @@ macro(house_cxx_declare_install_option HOUSE_CXX_ARG_PREFIX)
         ${${HOUSE_CXX_ARG_PREFIX}_ENABLE_INSTALL_DEFAULT})
 endmacro()
 
+macro(house_cxx_declare_probe_option HOUSE_CXX_ARG_PREFIX)
+    _house_cxx_no_extra_arguments("house_cxx_declare_probe_option" ${ARGN})
+    set(${HOUSE_CXX_ARG_PREFIX}_ENABLE_FIRMWARE_PROBE_DEFAULT OFF)
+    if(PROJECT_IS_TOP_LEVEL AND CMAKE_CROSSCOMPILING)
+        set(${HOUSE_CXX_ARG_PREFIX}_ENABLE_FIRMWARE_PROBE_DEFAULT ON)
+    endif()
+    option(${HOUSE_CXX_ARG_PREFIX}_ENABLE_FIRMWARE_PROBE
+           "Build the cross probe"
+           ${${HOUSE_CXX_ARG_PREFIX}_ENABLE_FIRMWARE_PROBE_DEFAULT})
+endmacro()
+
+# A cross probe is a freestanding image that exists to be measured and to prove
+# that headers stand alone. Nothing runs it. It links without an SDK: any symbol
+# that newlib and libnosys do not define, such as an SDK, RTOS or thread
+# function, fails the link (AR-37).
+#
+# libnosys stubs warn at link time. --defsym binds each name to the stub in
+# cross_probe_stub.cpp without a C++ declaration of a C library name. GNU ld
+# documents binding a symbol to an existing symbol's address:
+# https://sourceware.org/binutils/docs-2.45/ld/Options.html (--defsym).
+# Calls through a bound function name are UNCONFIRMED; probes never run.
+# _sbrk and _exit stay with nosys.
+function(house_cxx_add_cross_probe HOUSE_CXX_ARG_NAME)
+    cmake_parse_arguments(HOUSE_CXX_CP "" "PACKAGE" "SOURCE;LIBRARIES" ${ARGN})
+    _house_cxx_check_arguments(HOUSE_CXX_CP "house_cxx_add_cross_probe(${HOUSE_CXX_ARG_NAME})")
+    if(NOT HOUSE_CXX_CP_PACKAGE OR NOT HOUSE_CXX_CP_SOURCE)
+        message(FATAL_ERROR
+            "house_cxx_add_cross_probe(${HOUSE_CXX_ARG_NAME}): PACKAGE and "
+            "SOURCE are both required")
+    endif()
+    if(NOT CMAKE_CROSSCOMPILING)
+        message(FATAL_ERROR
+            "house_cxx_add_cross_probe(${HOUSE_CXX_ARG_NAME}): this build is not "
+            "cross-compiling; guard the call with the option that "
+            "house_cxx_declare_probe_option declares")
+    endif()
+
+    add_executable(${HOUSE_CXX_ARG_NAME} ${HOUSE_CXX_CP_SOURCE}
+        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/cross_probe_stub.cpp")
+    set_target_properties(${HOUSE_CXX_ARG_NAME} PROPERTIES SUFFIX ".elf")
+    target_compile_features(${HOUSE_CXX_ARG_NAME} PRIVATE cxx_std_20)
+    target_link_libraries(${HOUSE_CXX_ARG_NAME} PRIVATE
+        ${HOUSE_CXX_CP_PACKAGE}_strict ${HOUSE_CXX_CP_LIBRARIES})
+    target_compile_options(${HOUSE_CXX_ARG_NAME} PRIVATE
+        $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions>
+        $<$<COMPILE_LANGUAGE:CXX>:-fno-rtti>)
+    target_link_options(${HOUSE_CXX_ARG_NAME} PRIVATE --specs=nosys.specs)
+    foreach(HOUSE_CXX_CP_SYSCALL IN ITEMS _chown _close _execve _fork _fstat
+            _getentropy _getpid _gettimeofday _isatty _kill _link _lseek _open
+            _read _readlink _stat _symlink _times _unlink _wait _write)
+        target_link_options(${HOUSE_CXX_ARG_NAME} PRIVATE
+            LINKER:--defsym=${HOUSE_CXX_CP_SYSCALL}=house_cxx_probe_unsupported)
+    endforeach()
+endfunction()
+
 macro(_house_cxx_probe_fuzzer)
     include(CheckCXXCompilerFlag)
     set(HOUSE_CXX_FZ_SAVED_REQUIRED "${CMAKE_REQUIRED_FLAGS}")

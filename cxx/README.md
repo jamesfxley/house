@@ -63,6 +63,48 @@ retain their explicit versions and `find_package` compatibility checks.
 | `house_cxx_dependency(<name> REPOSITORY <url> REVISION <id>)` | Declare a FetchContent dependency at a full commit ID; the first declaration in the build wins |
 | `house_cxx_make_available(<name>...)` | `FetchContent_MakeAvailable` for declared dependencies |
 | `house_cxx_propagate_install(<prefix> <dependency prefix>...)` | When `<prefix>_ENABLE_INSTALL` is on, force each dependency's `<prefix>_ENABLE_INSTALL` on |
+| `house_cxx_declare_probe_option(<prefix>)` | `<prefix>_ENABLE_FIRMWARE_PROBE`, on by default only for a top-level cross build |
+| `house_cxx_add_cross_probe(<name> PACKAGE ... SOURCE ... [LIBRARIES ...])` | Freestanding `<name>.elf` that links without an SDK; see [cross builds](#cross-builds-and-probes) |
+
+### Cross builds and probes
+
+`cxx/cmake/arm-none-eabi.cmake` is a toolchain file for `arm-none-eabi-gcc`,
+with no SDK. The `house.cross` profiles name it, so a repository declares a tree
+and writes no CMake toolchain or profile of its own:
+
+```toml
+[house]
+toolchains = ["arm-none-eabi"]
+
+[[trees]]
+name = "cross-m33"
+profile = "house.cross:cortex_m33"
+
+[[trees]]
+name = "cross-m0plus"
+profile = "house.cross:cortex_m0plus"
+```
+
+Both are `Release` trees. Without `arm-none-eabi-g++` a tree is disabled. The
+`toolchains` line has `toolchain install` and `doctor` provide and check the
+compiler and the newlib libraries (see the
+[root README](../README.md#tool-preparation-and-scaffolding)). SDKs and boards
+stay with the repository.
+
+A probe is an image that exists to be measured and to prove that the headers
+stand alone; nothing runs it:
+
+```cmake
+house_cxx_declare_probe_option(SYNTHETIC)
+if(SYNTHETIC_ENABLE_FIRMWARE_PROBE)
+    house_cxx_add_cross_probe(synthetic_probe PACKAGE synthetic
+        SOURCE probe.cpp LIBRARIES synthetic::core)
+endif()
+```
+
+It links `synthetic_strict` and compiles C++ without exceptions or RTTI. A symbol
+that newlib and libnosys do not define, such as an SDK or thread function, fails
+the link.
 
 ### Build context and dependencies
 
@@ -251,13 +293,6 @@ exit status 0; a non-zero status fails with the package, the program and the
 status, and a named program the build did not produce fails with that name.
 With no key nothing runs. Programs of every tree other than `host` are built and
 never run, because cross-compiled executables cannot run on the host.
-
-House supplies no CMake toolchain file or tree profile for a cross target. A
-repository supplies its own toolchain file and tree profile. It may opt in to
-the `arm-none-eabi` toolchain with `toolchains = ["arm-none-eabi"]` under
-`[house]`, so that `toolchain install` and `doctor` provide and check the
-compiler and the newlib libraries (see the
-[root README](../README.md#tool-preparation-and-scaffolding)).
 
 A package may declare further cases under `consumer_cases`. Each case installs the
 producer with its own arguments, relocates the prefix and configures a consumer

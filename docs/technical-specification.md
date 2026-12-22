@@ -59,7 +59,8 @@ source-scoped vendor diagnostics, sanitizer ordering, module tests, documentatio
 examples and fuzz instrumentation. Install/export identity and compatibility
 shall derive from explicit package/version arguments. The consumer gate shall
 install to an isolated prefix and build indexed consumers after relocating it.
-No embedded or SDK setup belongs in this language API.
+No SDK or board setup belongs in this language API; the cross files of AR-37
+need neither.
 
 **AR-9** — Context shall identify pinned guides/rules and local instructions for
 the selected path. Withdrawn: agent installation and optional session hooks.
@@ -235,7 +236,8 @@ entry is an absolute path that its `apt` package installs: it shall declare no
 version, shall need `apt`, shall be present when the file exists, shall be
 reported by `doctor` by entry name, shall be installed by
 `toolchain install --system` with the other missing packages and shall be refused
-by `toolchain run`. The generated workflow shall not depend on the opt-in.
+by `toolchain run`. The generated workflow shall not depend on the opt-in. The
+CMake files and tree profiles that use these tools are AR-37's.
 
 **AR-27** — Generated CI shall cache apt packages for tool preparation. Each job
 shall resolve a key with `toolchain packages --hash`, the SHA-256 of the apt
@@ -539,6 +541,29 @@ The key shall be `house-fuzz-<runner image>-<job index>-<run ID>-<run attempt>`,
 restored by the prefix that ends after the job index. A workflow with this job
 shall also declare the schedule `17 3 * * 4`, on which only this job runs.
 
+**AR-37** — House shall supply, with no SDK or board setup:
+
+- `cxx/cmake/arm-none-eabi.cmake`, a CMake toolchain file for
+  `arm-none-eabi-gcc` and `arm-none-eabi-g++`. A project that enables C++ alone
+  shall configure with the profiles' arguments without a warning.
+- `house.cross`, the tree profiles `cortex_m33`, tree `cross-m33`, and
+  `cortex_m0plus`, tree `cross-m0plus`. Each is a `Release` build that names the
+  toolchain file of the pinned House and passes one set of core flags as
+  `CMAKE_C_FLAGS`, `CMAKE_CXX_FLAGS`, `CMAKE_ASM_FLAGS` and
+  `CMAKE_EXE_LINKER_FLAGS`; the Cortex-M33 flags end with
+  `-mfloat-abi=softfp`. A profile gives clang-tidy the cross compiler's system
+  include directories. Without `arm-none-eabi-g++` the tree shall be disabled,
+  without an error. A repository opts in with a `[[trees]]` row.
+- `house_cxx_declare_probe_option(<prefix>)`, which declares
+  `<prefix>_ENABLE_FIRMWARE_PROBE`, on by default only for a top-level
+  cross-compiling build.
+- `house_cxx_add_cross_probe(<name> PACKAGE <package> SOURCE <file>...
+  [LIBRARIES ...])`, which builds `<name>.elf` from the sources and House's
+  syscall stub with `<package>_strict`, the libraries, no exceptions and RTTI in
+  C++, and the `nosys` specs, so that a symbol that newlib and libnosys do not
+  define fails the link. Missing or unknown arguments and a build that is not
+  cross-compiling shall be configuration errors.
+
 ## Traceability matrix
 
 The rows name the tests and the criteria below.
@@ -581,6 +606,7 @@ The rows name the tests and the criteria below.
 | AR-34 | [Tests and criteria](#ar-34-verification) |
 | AR-35 | [Tests and criteria](#ar-35-verification) |
 | AR-36 | [Tests and criteria](#ar-36-verification) |
+| AR-37 | [Tests and criteria](#ar-37-verification) |
 
 ### AR-1 verification
 
@@ -1157,3 +1183,32 @@ The remotes are local repositories.
   `test_the_failing_inputs_are_printed`;
   the job's steps, keys and conditions, and each `fuzz-corpus` action against a
   local cache list.
+
+### AR-37 verification
+
+The tests that compile are skipped where `arm-none-eabi-g++` is absent.
+
+- `test_cross.py`:
+  `test_a_missing_compiler_disables_the_tree_without_failing`,
+  `test_the_tree_is_a_release_build_with_the_core_flags_and_toolchain`,
+  `test_system_includes_become_clang_tidy_arguments`,
+  `test_an_unreadable_search_list_gives_no_arguments`,
+  `test_each_tree_is_configured_for_its_own_core` and
+  `test_the_module_trees_are_the_two_cores`;
+  the profiles without a compiler.
+- `test_cross.py`:
+  `test_a_repository_opts_in_to_the_trees`;
+  a checkout with a pinned House lists the trees, declared by itself or by its
+  family, with and without the compiler.
+- `test_cmake_cross.py`:
+  `test_the_toolchain_file_configures_without_a_warning`,
+  `test_a_probe_links_without_an_sdk_or_a_warning`,
+  `test_a_probe_that_needs_an_undefined_function_does_not_link` and
+  `test_a_host_tree_of_the_same_project_has_no_probe`;
+  real cross builds of both cores.
+- `test_cmake.py`:
+  `test_the_documented_probe_example_links`.
+- `test_cmake_cross.py`:
+  `test_the_probe_option_is_on_only_for_a_cross_build`,
+  `test_the_probe_option_is_off_below_the_top_level_and_can_be_set` and
+  `test_probe_refusals_name_the_fault`.
