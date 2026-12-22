@@ -1,13 +1,15 @@
 ---
 name: engineering-standard
-description: "Load at the start of work in a repository under the house standard, and before adding a suppression or lint exception, writing or changing a specification or any docs/ file, setting up CI, or cutting a release. Contents: the house engineering standard, independent of language - quality gates and the deviation procedure for suppressions, requirement IDs and traceability, documentation and specification structure, testing philosophy, CI shape, release and versioning. Rule IDs are EN-<chapter>.<n>. Bind it to a language with the matching <lang>-standard skill."
+description: "Load at the start of work in a repository under the house standard, and before adding a suppression or lint exception, writing or changing a specification or any docs/ file, setting up CI, or cutting a release. Contents: the house engineering standard, independent of language - quality gates and the deviation procedure for suppressions, requirement IDs and traceability, documentation and specification structure, testing philosophy, CI shape, release and versioning. Rule IDs are EN-<chapter>.<n>. Bind it to C++ with the cxx-standard skill; the Python rules are the pinned standard's python/ chapters."
 ---
 
 # Engineering standard
 
 Rules that survive a change of language. Rule IDs are `EN-<chapter>.<n>`.
-A language's own rules live in its `<lang>-standard` skill and cite these rather
-than restating them.
+A language's own rules cite these rather than restating them. The C++ rules have
+the [cxx-standard](../cxx-standard/SKILL.md) skill. The Python rules have no
+skill; they are the `PY-` chapters listed in the
+[pinned standard](../../standard/README.md).
 
 The [pinned standard](../../standard/README.md) owns the rules, rule format
 and citation conventions. Follow this checkout's pin, including when this guide

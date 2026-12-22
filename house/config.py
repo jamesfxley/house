@@ -66,7 +66,7 @@ def relative(value, label):
 
 
 def exclusions(value, label):
-    """Validate `house.exclude`: repository-relative git glob pathspecs, no magic."""
+    """Validate repository-relative git glob pathspecs, without pathspec magic."""
     for entry in strings(value, label):
         parts = entry.replace("\\", "/").split("/")
         if entry.startswith(":"):
@@ -483,7 +483,15 @@ def validate(raw):
     house = config.setdefault("house", {})
     keys(
         house,
-        {"platform", "languages", "licence", "repository", "toolchains", "exclude"},
+        {
+            "platform",
+            "languages",
+            "licence",
+            "repository",
+            "toolchains",
+            "exclude",
+            "third_party",
+        },
         "house",
     )
     house["platform"] = relative(
@@ -496,6 +504,7 @@ def validate(raw):
     text(house.setdefault("licence", "MIT"), "house.licence")
     strings(house.setdefault("toolchains", []), "house.toolchains")
     exclusions(house.setdefault("exclude", []), "house.exclude")
+    exclusions(house.setdefault("third_party", []), "house.third_party")
     if "repository" in house and not URL.fullmatch(
         text(house["repository"], "house.repository"),
     ):

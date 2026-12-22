@@ -9,6 +9,8 @@ path = "."
 [sync]
 files = [
     "dev.py",
+    ".gitattributes",
+    ".gitignore",
     ".github/ISSUE_TEMPLATE/config.yml",
     ".github/ISSUE_TEMPLATE/defect.yml",
     ".github/pull_request_template.md",

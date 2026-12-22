@@ -43,12 +43,13 @@ def cpp(repo, write):
         ROOT / "house/launcher/dev.py",
         repo.root / "platform/house/launcher/dev.py",
     )
-    write(".gitignore", "platform/\nbuild*/\ncompile_commands.json\napi/\n")
     write("house.toml", '[house]\nplatform="platform"\nlanguages=["cxx"]\n')
     repo.config["sync"]["files"] = list(defaults(repo))
     sync(repo)
     for name in repo.config["sync"]["files"]:
         git(repo.root, "add", name)
+    # Replaces the generated file: the fixture's platform copy stays untracked.
+    write(".gitignore", "platform/\nbuild*/\ncompile_commands.json\napi/\n")
     write(
         "CMakeLists.txt",
         """cmake_minimum_required(VERSION 3.25)
@@ -227,7 +228,44 @@ def test_python_only_sync_omits_cpp_files(repo):
     assert not any("clang" in name or "cmake" in name.lower() for name in names)
     repo.config["sync"]["files"] = list(names)
     output = generated(repo)
+    # The shared .gitignore names CMake's outputs for every language set.
+    del output[".gitignore"]
     assert not any("CMake" in text for text in output.values())
+
+
+@pytest.mark.parametrize(
+    "unit", ["widget.cpp", "widget_test.cpp", "widget_unittest.cpp", "widget.c"],
+)
+def test_format_orders_includes_after_the_matching_header(cpp, write, unit):
+    header = "// SPDX-License-Identifier: MIT\n"
+    ordered = header + (
+        '#include "sample/widget.hpp"\n'
+        "\n"
+        "#include <stdint.h>\n"
+        "#include <time.h>\n"
+        "#include <vector>\n"
+        "\n"
+        "#include <QString>\n"
+        "#include <gtest/gtest.h>\n"
+        "#include <sys/socket.h>\n"
+        "\n"
+        '#include "other/thing.hpp"\n'
+    )
+    wrong = header + (
+        '#include "other/thing.hpp"\n'
+        "#include <sys/socket.h>\n"
+        "#include <vector>\n"
+        "#include <time.h>\n"
+        "#include <gtest/gtest.h>\n"
+        "#include <QString>\n"
+        "#include <stdint.h>\n"
+        '#include "sample/widget.hpp"\n'
+    )
+    path = write("src/" + unit, wrong)
+    assert_fault(cpp, Format(), "clang-format")
+    assert_pass(cpp, Format(), ("--write",))
+    assert path.read_text() == ordered
+    assert_pass(cpp, Format())
 
 
 def test_tidy_keeps_parent_checks_under_a_scope_config(cpp, write):

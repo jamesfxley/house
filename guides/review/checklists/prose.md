@@ -19,7 +19,7 @@ rule and quotes the text.
 5. Each fact is stated once; other documents link to its owner. Policy the
    standard owns is cited by ID (`EN-03.13`).
 6. Requirement IDs are trailing tags, absent from headings outside the
-   specification and absent from READMEs (`EN-02.1`).
+   specification and absent from the repository root README (`EN-02.1`).
 
 ## Comments
 

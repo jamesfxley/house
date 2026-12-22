@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 cmake_minimum_required(VERSION 3.24)
 project(sample VERSION 0.1.0 LANGUAGES C CXX)
 include(@PLATFORM@/cxx/cmake/house.cmake)

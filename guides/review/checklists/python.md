@@ -1,6 +1,7 @@
 # Python review checklist
 
-Read [engineering-standard](../../engineering-standard/SKILL.md). Ruff covers
+Read [engineering-standard](../../engineering-standard/SKILL.md) and the Python
+rules in the [pinned standard](../../../standard/README.md). Ruff covers
 mechanical findings; review the behaviour it cannot establish.
 
 1. Trace errors through each exit path. Do faults, unavailable inputs and

@@ -11,7 +11,7 @@ from house.api import Repo, Result
 from house.config import load
 from house.core import CannotRunError, git, read
 from house.providers import get
-from house.sync import defaults, sync
+from house.sync import GIT_FILES, defaults, render_git, sync
 from house.tools import platform
 
 PLATFORM_URL = "https://github.com/jamesfxley/house.git"
@@ -153,9 +153,14 @@ def pin_chain(destination, source, paths):
 def family(destination, source, languages, paths=(DEFAULT_PATH, DEFAULT_PATH, ".")):
     destination.mkdir(parents=True, exist_ok=True)
     git(destination, "init", "--quiet", "--initial-branch=main")
-    # Stage attributes before any other file, including submodule metadata.
-    attributes = destination / ".gitattributes"
-    attributes.write_text("* text=auto eol=lf\n", encoding="utf-8", newline="\n")
+    # Stage attributes before any other file, including submodule metadata. The
+    # platform is not pinned yet, so the base is read from the clean source. The
+    # final sync writes .gitignore, whose patterns could refuse the pin's path.
+    (destination / ".gitattributes").write_text(
+        render_git(source / paths[2], ".gitattributes"),
+        encoding="utf-8",
+        newline="\n",
+    )
     git(destination, "add", ".gitattributes")
     pinned = pin_chain(destination, source, paths)
     platform_path = paths[1]
@@ -239,8 +244,8 @@ def reserved_names(pinned, languages):
     """Return the top-level names a family scaffold writes, in lower case."""
     templates = pinned / "templates/family"
     names = {
-        ".git", ".gitattributes", ".gitmodules", ".github", "dev.py", "house.toml",
-        "LICENSE", "AGENTS.md", "CONTRIBUTING.md", "SECURITY.md",
+        ".git", ".gitmodules", ".github", "dev.py", "house.toml",
+        "LICENSE", "AGENTS.md", "CONTRIBUTING.md", "SECURITY.md", *GIT_FILES,
     }
     for directory in (templates / "files", *(templates / name for name in languages)):
         if directory.is_dir():

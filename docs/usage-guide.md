@@ -126,3 +126,21 @@ every other gate still reads them. Use it for sources that a separate project
 builds and checks, but that House should still format, licence-check and count.
 Use `exclude` when no House gate should read the path. The two apply together, and
 a `.lintignore` entry needs no register row.
+
+## Third-party files
+
+A file copied from a third party keeps its own licence notice (EN-06.8).
+`[house] third_party` names such files with git glob pathspecs:
+
+```toml
+[house]
+third_party = ["cmake/imported.cmake", "vendor/**"]
+```
+
+Only the `spdx` gate reads the setting: a matching file needs no identifier, and
+`--fix` does not write it, nor through a symbolic link to it. Every other gate
+still reads the file. No deviation row is needed, because the rule itself
+exempts these files. The entries follow the form and refusals of `exclude`
+above; errors name `house.third_party`, and a family file cannot set the key. An
+entry that matches no tracked file is a finding. The gate's message states how
+many files it skipped as third-party.

@@ -95,9 +95,10 @@ that turns off blank issues and the pull-request template) are in its tree.
 ## Language, CI and disclosure
 
 For C++, follow [build and toolchain](../cxx-build-and-toolchain/SKILL.md) and
-[testing](../cxx-testing/SKILL.md). Other languages use declared provider tooling
-at the engineering standard's strictness; a provider's existence is not evidence
-that a gate ran.
+[testing](../cxx-testing/SKILL.md). Python follows the `PY-` chapters of the
+[pinned standard](../../standard/README.md). Other languages use declared
+provider tooling at the engineering standard's strictness; a provider's existence
+is not evidence that a gate ran.
 
 Follow the pinned CI chapter: build and test, format, lint, standards, installed
 consumers, then scheduled long-budget work in its own concurrency group. Derive
