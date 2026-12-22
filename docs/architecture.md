@@ -30,8 +30,11 @@ HOUSE_MATRIX_LINT_TREE leaves it to another matrix cell; that check is internal
 and not part of the `house.api` gate contract.
 
 Configuration bases are common or language-specific data. The sync renderer
-accepts a fixed set of fields and types. It merges selected provider data before
-explicit overlays and profile overlays.
+accepts a fixed set of fields and types for the structured files. It merges
+selected provider data before explicit overlays and profile overlays. The Git
+files are a text base followed by overlay sections, and `init` renders the
+base `.gitattributes` from the clean platform source before any pin exists, and
+its final sync writes `.gitignore`.
 
 The C++ CMake API owns compiler policy and package exports. Export identities
 are explicit, so multiple packages can share one project and release version.

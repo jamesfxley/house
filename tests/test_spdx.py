@@ -176,6 +176,25 @@ def test_a_tracked_file_replaced_by_a_link_is_not_written_through(repo, write):
     assert vendor.read_text() == "value\n"
 
 
+@pytest.mark.parametrize("outside", [False, True])
+def test_a_file_beneath_a_linked_directory_is_not_written(
+    repo, write, tmp_path_factory, outside,
+):
+    target = write("vendor/low/a.cmake", "value\n")
+    if outside:
+        target = tmp_path_factory.mktemp("outside") / "low/a.cmake"
+        target.parent.mkdir()
+        target.write_text("value\n")
+    write("cmake/low/a.cmake", "value\n").unlink()
+    (repo.root / "cmake/low").rmdir()
+    (repo.root / "cmake").rmdir()
+    (repo.root / "cmake").symlink_to(target.parent.parent)
+    configured(repo, "vendor/**")
+    for argv in ((), ("--fix",)):
+        assert passed(repo, argv) == "0 sources checked, 1 skipped as third-party"
+    assert target.read_text() == "value\n"
+
+
 @pytest.mark.parametrize("mark", ["\f", "\v", "\u2028", "\x85"])
 def test_only_cr_and_lf_end_a_line(repo, write, mark):
     path = write("a.cmake", f"#!/bin/x{mark}y\nvalue\n".encode())

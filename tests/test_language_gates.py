@@ -43,12 +43,13 @@ def cpp(repo, write):
         ROOT / "house/launcher/dev.py",
         repo.root / "platform/house/launcher/dev.py",
     )
-    write(".gitignore", "platform/\nbuild*/\ncompile_commands.json\napi/\n")
     write("house.toml", '[house]\nplatform="platform"\nlanguages=["cxx"]\n')
     repo.config["sync"]["files"] = list(defaults(repo))
     sync(repo)
     for name in repo.config["sync"]["files"]:
         git(repo.root, "add", name)
+    # Replaces the generated file: the fixture's platform copy stays untracked.
+    write(".gitignore", "platform/\nbuild*/\ncompile_commands.json\napi/\n")
     write(
         "CMakeLists.txt",
         """cmake_minimum_required(VERSION 3.25)
@@ -227,6 +228,8 @@ def test_python_only_sync_omits_cpp_files(repo):
     assert not any("clang" in name or "cmake" in name.lower() for name in names)
     repo.config["sync"]["files"] = list(names)
     output = generated(repo)
+    # The shared .gitignore names CMake's outputs for every language set.
+    del output[".gitignore"]
     assert not any("CMake" in text for text in output.values())
 
 

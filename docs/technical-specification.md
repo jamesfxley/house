@@ -47,7 +47,8 @@ The formatter configuration shall order includes (CXX-01.4) as the matching
 header of a source file, also of its `_test` or `_unittest` form; then the C++
 and C standard library headers; then every other angle include; then quoted
 includes. Each group shall be sorted and separated by a blank line. An angle
-include with no directory and no extension counts as the standard library.
+include whose name is only lower-case letters, digits and underscores counts as
+the standard library.
 
 **AR-7** — A gate whose owning provider is absent from the declared languages
 is not applicable, contributes no CI obligation, and is listed with its reason.
@@ -419,14 +420,19 @@ the first three lines of every owned source of a declared language and, whatever
 the declared languages, of every owned `CMakeLists.txt`, `*.cmake`,
 `*.cmake.in`, `Dockerfile`, `Dockerfile.*`, `*.Dockerfile`, `*.dockerfile`,
 `Containerfile` and `Containerfile.*`. A `Dockerfile.*` or `Containerfile.*`
-name ending `.dockerignore`, `.ini`, `.json`, `.md`, `.toml`, `.yaml` or `.yml`
-is not covered. Build code takes `# SPDX-License-Identifier: <licence>`. In a
-Dockerfile the identifier shall also be accepted within the three lines after
-the leading parser directives, however many there are. `--fix` shall insert the
-line after an interpreter line and, in a Dockerfile, after those directives,
-keeping the file's line endings and byte order mark. A file without the expected
-line whose leading comment lines name an identifier shall stay a finding that
-states both and shall not be written.
+name ending, in any case, `.dockerignore`, `.ini`, `.json`, `.lock`, `.md`,
+`.toml`, `.yaml` or `.yml` is not covered. A symbolic link shall be neither
+read nor written, also where Git checks it out as a text file, and neither shall
+a file beneath a linked directory; a tracked target is subject to this
+requirement under its own name. Build code takes
+`# SPDX-License-Identifier: <licence>`. In a Dockerfile the identifier shall also
+be accepted within the three lines after the leading parser directives, however
+many there are, and shall be a finding, never rewritten, directly before a
+parser directive, which it would disable. Lines end only at CR, LF or CRLF.
+`--fix` shall insert the line after an interpreter line and, in a Dockerfile,
+after those directives, keeping the file's line endings and byte order mark. A
+file without the expected line whose leading comment lines name an identifier
+shall stay a finding that states both and shall not be written.
 
 `[house] third_party` in `house.toml` shall be an optional array, empty by
 default, validated as `house.exclude` is (AR-29) and naming `house.third_party`
@@ -434,6 +440,20 @@ in each refusal; a family file shall not set it. Only the `spdx` gate shall read
 it: a matching file needs no identifier and is never written. An entry that
 matches no tracked file shall be a finding. When the gate skips files as
 third-party, its message shall state their number.
+
+**AR-33** — `.gitignore` and `.gitattributes` shall be sync files that a
+repository selects through `sync.files`, and defaults for every language set.
+Each shall be the generation marker, the base in `config/`, then one section per
+overlay key, headed `# --- <name> ---`, so that an overlay line follows the
+base. The overlay ids `gitignore` and `gitattributes` shall each be a table of
+nonempty single-line section names to nonempty arrays of nonempty single-line
+strings. Overlays shall merge as the structured files' do: a family beneath the
+repository, then tree profiles, which extend lists without duplicates. Section
+order shall be deterministic. A malformed overlay, or a `sync.replace` entry for
+either id, shall be unavailable and name the id. The base `.gitignore` shall
+hold no SDK, device or board artefact. `init` shall write `.gitattributes`
+through the same function before it adds the pin, and `.gitignore` after it, so
+that no pattern refuses the pin's path.
 
 ## Traceability matrix
 
@@ -473,6 +493,7 @@ The rows name the tests and the criteria below.
 | AR-30 | `test_build_root.py` gives today's paths for an unset or empty variable; places each tree under `<root>/<key>`; expands a leading `~`; refuses a relative value, a file, a root that configuring cannot create, a tree that resolves outside the root through a symlink in the tree or in its parent, and, for lint, a compile entry in no tree; keeps the key stable for one checkout, different for two and the same through a symlinked checkout path; resolves one directory for the host and sanitize trees, configure and build, configure arguments, the compile database merge, build-warnings, lint's profile selection and arguments, and lint's per-tree database; leaves the tidy cache location alone; and prints the standard-error line only when the variable is set. |
 | AR-31 | `test_gtest_source.py` configures real projects against a stand-in GoogleTest that no download can produce: a matching `HOUSE_SOURCE` supplies the source, also when `FETCHCONTENT_SOURCE_DIR_GOOGLETEST` is given empty; a line naming another digest and a missing file stop configuration with the value and the expected line named; a relative value is refused; an explicit `FETCHCONTENT_SOURCE_DIR_GOOGLETEST` wins over a mismatching directory; an existing `GTest::gtest_main` target leaves the variable unread; and across reconfigures of one tree the cache entry stays empty, a broken file is refused and a changed directory is followed. |
 | AR-32 | [Tests and criteria](#ar-32-verification) |
+| AR-33 | [Tests and criteria](#ar-33-verification) |
 
 ### AR-1 verification
 
@@ -612,8 +633,9 @@ The rows name the tests and the criteria below.
 - `test_language_gates.py`:
   `test_format_orders_includes_after_the_matching_header`;
   the format gate rejects a disordered file, and `--write` puts the matching
-  header of a `.cpp`, `_test.cpp` or `.c` file, the standard library, the other
-  angle includes and the quoted includes in that order, one blank line apart.
+  header of a `.cpp`, `_test.cpp`, `_unittest.cpp` or `.c` file, the standard
+  library, the other angle includes and the quoted includes in that order, one
+  blank line apart.
 - `test_sync.py`:
   `test_overlay_preserves_base_and_is_byte_identical`;
   overlays preserve lists and deterministic bytes.
@@ -925,4 +947,35 @@ Each item is in `test_spdx.py`.
 - `test_third_party_is_empty_by_default_and_other_gates_still_read_it`,
   `test_a_malformed_third_party_entry_names_the_key` and
   `test_a_family_cannot_set_third_party`: the setting's validation and owner.
+- `test_links_are_neither_checked_nor_written_through`: a link to a third-party
+  file, to a file outside the checkout, to a directory or to nothing.
+- `test_a_link_checked_out_as_text_is_not_written` and
+  `test_a_tracked_file_replaced_by_a_link_is_not_written_through`: a link under
+  `core.symlinks=false`, and a link that the index does not hold yet.
+- `test_a_file_beneath_a_linked_directory_is_not_written`: a directory replaced
+  by a link to a third-party directory or to one outside the checkout.
+- `test_only_cr_and_lf_end_a_line`: form feeds and Unicode separators stay inside
+  their line.
+- `test_an_identifier_before_a_parser_directive_is_a_finding`: the message says
+  where it belongs and the file is unchanged.
 - `test_unreadable_build_code_is_unavailable`: an undecodable file returns 2.
+
+### AR-33 verification
+
+- `test_initialize.py`:
+  `test_a_pin_path_the_shared_gitignore_matches_is_accepted`;
+  init pins below a directory that the base ignores.
+- `test_sync.py`:
+  `test_git_files_are_the_marker_and_the_base`,
+  `test_git_overlays_follow_the_base_and_merge_in_order`,
+  `test_a_family_git_overlay_sits_beneath_the_repository`,
+  `test_a_malformed_git_overlay_is_refused_by_id`,
+  `test_git_overlays_need_the_file_and_take_no_replacement` and
+  `test_every_language_defaults_include_the_git_files`; content, what Git then
+  ignores and marks binary, order, precedence, refusals and defaults.
+- `test_sync.py`:
+  `test_the_checkout_tracks_nothing_its_gitignore_ignores`.
+- `test_initialize.py`:
+  `test_scaffold_under_autocrlf_true_has_lf_attributes`;
+  a scaffold holds both rendered files, tracks no ignored file, and warns about
+  no line ending.

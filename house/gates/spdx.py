@@ -112,6 +112,17 @@ def third_party(repo):
     return paths, stale
 
 
+def through_link(repo, linked, path):
+    """Tell whether `path` or a directory above it is a symbolic link.
+
+    `linked` holds the index's links, which Git can check out as text files. The
+    worktree can hold a link that the index does not. The index never holds a file
+    beneath a link, so only the worktree is asked about the directories.
+    """
+    steps = (path, *path.parents[:-1])
+    return path in linked or any((repo.root / step).is_symlink() for step in steps)
+
+
 def checked(repo):
     """Yield each owned path that needs an identifier, with its comment template."""
     providers = [get(name) for name in repo.config["house"]["languages"]]
@@ -119,7 +130,7 @@ def checked(repo):
     for path in repo.tracked():
         template = identifier_line(path, providers)
         # Writing through a link would change its target or the link itself.
-        if template and path not in linked and not (repo.root / path).is_symlink():
+        if template and not through_link(repo, linked, path):
             yield path, template
 
 

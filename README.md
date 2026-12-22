@@ -137,12 +137,15 @@ lines of each source in a declared language and, in every repository, of each
 `CMakeLists.txt`, `*.cmake`, `*.cmake.in`, Dockerfile (`Dockerfile`,
 `Dockerfile.*`, `*.Dockerfile`, `*.dockerfile`) and Containerfile
 (`Containerfile`, `Containerfile.*`). A `Dockerfile.*` or `Containerfile.*` name
-ending `.dockerignore`, `.ini`, `.json`, `.md`, `.toml`, `.yaml` or `.yml` is
-not build code. In a Dockerfile the identifier follows the
-[parser directives](https://docs.docker.com/reference/dockerfile/#parser-directives).
+ending `.dockerignore`, `.ini`, `.json`, `.lock`, `.md`, `.toml`, `.yaml` or
+`.yml` is not build code. A symbolic link, or a file beneath a linked directory,
+is not checked; a tracked target is checked under its own name. In a Dockerfile
+the identifier follows the [parser
+directives](https://docs.docker.com/reference/dockerfile/#parser-directives).
 `gate spdx --fix` inserts the line after an interpreter line and those
 directives, keeping the file's line endings. It does not write a file whose
-leading comments already name an identifier.
+leading comments already name an identifier, or one whose identifier stands
+before a parser directive, which Docker would then ignore.
 
 ### Suppression budget
 
@@ -209,6 +212,25 @@ with characters outside letters, digits and `._/+-`, a version that is not
 `MAJOR.MINOR.PATCH` or a repository with a `family` key exits with status 2.
 `synced-files` compares the file like any other synced file. Ruff configuration
 is repository-owned and extends the pinned base rather than being synced.
+
+`.gitignore` and `.gitattributes` are generated whole: a marker line, the base
+from `config/gitignore` or `config/gitattributes`, then one section per overlay
+key, printed as `# --- <name> ---`. The overlay ids are `gitignore` and
+`gitattributes`. Each is a table of section name to a nonempty array of nonempty
+single-line strings:
+
+```toml
+[sync.overlay.gitignore]
+"Images" = ["*.img"]
+```
+
+In both formats a later line overrides an earlier one, so an overlay line
+overrides the base, except that a `!` line cannot re-include a file beneath a
+directory the base ignores. Family sections precede the repository's own, and a section
+of the same name is replaced by the repository's. Tree profiles add sections or
+extend their lists. `sync.replace` does not apply to these files, and a
+malformed overlay exits with status 2, naming the id. A repository that has its
+own lines moves them into an overlay before listing either file in `sync.files`.
 
 `python3 dev.py commits --range BASE..HEAD` checks every commit in a range;
 `commits --root` checks all history reachable from HEAD. With neither option,
@@ -297,7 +319,8 @@ C++ formatter/analyser major versions come from `config/.clang-version`; Ruff's
 exact version comes from `config/ruff.toml`. Missing or mismatched tools return
 exit 2. Doxygen is required for the C++ docs gate. `house.sync.defaults` selects
 copy/renderer destinations per language; Python-only output contains `dev.py`,
-the workflow, `.editorconfig` and the GitHub issue and pull-request files. The
+the workflow, `.editorconfig`, `.gitignore`, `.gitattributes` and the GitHub
+issue and pull-request files. Every language set includes both Git files. The
 repository owns its Ruff configuration, which uses Ruff's `extend` mechanism.
 The supported clangd fields accept strings, booleans, lists and maps, and
 `TypeNameLimit` also accepts a nonnegative integer. All other numeric fields
@@ -425,9 +448,11 @@ runner. The environment is provided by `python3 dev.py toolchain install`.
 Templates render the configured platform path; a template that hardcodes the
 default path is refused. A pin path that is empty, or that equals or lies under
 a top-level path the scaffold writes (`docs`, `tests`, `.github`), is refused
-before anything is created. Nested pins initialise from the local source. When
-the source has `family.toml`, init records its path in the root `family` key.
-The family then sets the published URL of its pin, which House cannot know.
+before anything is created. A pin path that the shared `.gitignore` matches,
+such as `out/house`, is accepted, but a later `git add` of that path reports it
+as ignored. Nested pins initialise from the local source. When the source has
+`family.toml`, init records its path in the root `family` key. The family then
+sets the published URL of its pin, which House cannot know.
 
 Init creates the initial local commit using your configured Git author identity.
 It preserves nonempty destinations and installs no tools or home configuration.
