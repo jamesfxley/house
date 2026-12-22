@@ -7,6 +7,7 @@ import shutil
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -211,7 +212,7 @@ def test_a_corpus_is_verified_before_the_run(repo, carried, caches, capsys):
         ),
     ]
     answer["count"] = 1
-    with pytest.raises(CannotRunError, match="start with house-fuzz-x-0-"):
+    with pytest.raises(CannotRunError, match="start with house-fuzz-x-0- and"):
         fuzz_corpus(repo, "verify", "house-fuzz-x-0-")
     recorded(repo, carried)
     seen.clear()
@@ -255,6 +256,32 @@ def test_a_job_without_its_environment_is_no_verdict(repo, monkeypatch):
     monkeypatch.delenv("HOUSE_FUZZ_CORPUS")
     with pytest.raises(CannotRunError, match="HOUSE_FUZZ_CORPUS names no directory"):
         fuzz_corpus(repo, "record")
+
+
+@pytest.mark.usefixtures("carried")
+def test_the_cache_list_is_read_over_https(repo, monkeypatch):
+    seen = []
+
+    class Connection:
+        def __init__(self, host, timeout):
+            seen.append((host, timeout))
+
+        def request(self, method, url, headers):
+            seen.append((method, url.partition("?")[0], headers["User-Agent"]))
+
+        def getresponse(self):
+            return SimpleNamespace(status=200, read=lambda: b'{"total_count": 0}')
+
+        def close(self):
+            seen.append("closed")
+
+    monkeypatch.setattr("http.client.HTTPSConnection", Connection)
+    monkeypatch.setenv("GITHUB_API_URL", "https://git.example.invalid/api/v3")
+    assert fuzz_corpus(repo, "verify", "x") == 0
+    path = "/api/v3/repos/sample/library/actions/caches"
+    assert seen == [
+        ("git.example.invalid", 30), ("GET", path, "house"), "closed",
+    ]
 
 
 def test_the_failing_inputs_are_printed(repo, carried, capsys):

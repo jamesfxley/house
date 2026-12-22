@@ -536,8 +536,8 @@ and preparation from that row. It shall set `HOUSE_FUZZ_CORPUS` to
   base64 content.
 
 The key shall be `house-fuzz-<runner image>-<job index>-<run ID>-<run attempt>`,
-restored by the prefix that ends after the job index. A workflow with this job shall also
-declare the schedule `17 3 * * 4`, on which only this job runs.
+restored by the prefix that ends after the job index. A workflow with this job
+shall also declare the schedule `17 3 * * 4`, on which only this job runs.
 
 ## Traceability matrix
 
@@ -1150,6 +1150,7 @@ The remotes are local repositories.
   `test_a_damaged_corpus_is_not_whole`,
   `test_an_unreadable_cache_list_is_no_verdict`,
   `test_a_job_without_its_environment_is_no_verdict`,
+  `test_the_cache_list_is_read_over_https`,
   `test_the_long_run_is_scheduled_whatever_its_row_says`,
   `test_every_other_job_keeps_to_the_first_schedule`,
   `test_a_long_run_alone_declares_both_schedules` and

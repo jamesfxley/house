@@ -86,8 +86,9 @@ def verify(repo, prefix):
     if saved_entries(prefix):
         raise CannotRunError(
             "a saved fuzz corpus exists but was not restored whole. Run the job "
-            "again; if it fails the same way, delete the repository's cache "
-            f"entries that start with {prefix}",
+            "again. If it fails the same way and the job's image has not changed, "
+            "delete the newest of the repository's cache entries that start with "
+            f"{prefix} and run it again; README.md, Long fuzz run, says more",
         )
     return Result.ok("no saved fuzz corpus; starting from the seeds")
 
