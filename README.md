@@ -28,7 +28,7 @@ submodule initialisation command.
 | `synced-files` | `house.gates.synced_files` | Copied root files and workflow equal generated output |
 | `deviations` | `house.gates.deviations` | Suppression counts, one ratcheting ceiling per language and a register row for each `house.exclude` entry |
 | `doc-links` | `house.gates.doc_links` | Tracked relative Markdown targets, including paths inside submodules |
-| `spdx` | `house.gates.spdx` | Provider licence identifiers on owned sources; `--fix` inserts missing identifiers |
+| `spdx` | `house.gates.spdx` | Licence identifiers on owned sources, CMake files and Dockerfiles; `--fix` inserts missing identifiers |
 | `commits` | `house.gates.commits` | Every selected commit: message format and no trailers |
 | `format` | `house.gates.format` | Owned C/C++ sources against the pinned formatter and canonical style |
 | `lint` | `house.gates.lint` | Owned Python through pinned Ruff; owned C++ units and reachable headers through clang-tidy |
@@ -126,9 +126,23 @@ additional gate lists. `[sync]` selects `files`, structured `overlay` data and
 explicit scalar `replace` lists. `[ci]` selects `container`, `container_user`,
 `skip`, `require` and `axes`; see [generated CI](#generated-ci). `[context]`
 registers `config_directories`; see [context](#agent-conveniences). `[house]`
-declares `platform`, `languages`, `licence`, `repository`, `toolchains` and
-`exclude`. A family file cannot set `house.repository`, `house.toolchains` or
-`house.exclude`; see [excluded paths](docs/usage-guide.md#excluded-paths).
+declares `platform`, `languages`, `licence`, `repository`, `toolchains`,
+`exclude` and `third_party`. A family file cannot set `house.repository`,
+`house.toolchains`, `house.exclude` or `house.third_party`; see
+[excluded paths](docs/usage-guide.md#excluded-paths) and
+[third-party files](docs/usage-guide.md#third-party-files).
+
+The `spdx` gate requires `SPDX-License-Identifier: <licence>` in the first three
+lines of each source in a declared language and, in every repository, of each
+`CMakeLists.txt`, `*.cmake`, `*.cmake.in`, Dockerfile (`Dockerfile`,
+`Dockerfile.*`, `*.Dockerfile`, `*.dockerfile`) and Containerfile
+(`Containerfile`, `Containerfile.*`). A `Dockerfile.*` or `Containerfile.*` name
+ending `.dockerignore`, `.ini`, `.json`, `.md`, `.toml`, `.yaml` or `.yml` is
+not build code. In a Dockerfile the identifier follows the
+[parser directives](https://docs.docker.com/reference/dockerfile/#parser-directives).
+`gate spdx --fix` inserts the line after an interpreter line and those
+directives, keeping the file's line endings. It does not write a file whose
+leading comments already name an identifier.
 
 ### Suppression budget
 

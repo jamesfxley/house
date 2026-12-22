@@ -414,6 +414,27 @@ line, naming the directory, the file's absence or the line found, and the line
 expected. The directory shall not be stored in the CMake cache, so each
 configure reads the variable and the file again.
 
+**AR-32** — The `spdx` gate shall require the licence identifier (EN-06.8) in
+the first three lines of every owned source of a declared language and, whatever
+the declared languages, of every owned `CMakeLists.txt`, `*.cmake`,
+`*.cmake.in`, `Dockerfile`, `Dockerfile.*`, `*.Dockerfile`, `*.dockerfile`,
+`Containerfile` and `Containerfile.*`. A `Dockerfile.*` or `Containerfile.*`
+name ending `.dockerignore`, `.ini`, `.json`, `.md`, `.toml`, `.yaml` or `.yml`
+is not covered. Build code takes `# SPDX-License-Identifier: <licence>`. In a
+Dockerfile the identifier shall also be accepted within the three lines after
+the leading parser directives, however many there are. `--fix` shall insert the
+line after an interpreter line and, in a Dockerfile, after those directives,
+keeping the file's line endings and byte order mark. A file without the expected
+line whose leading comment lines name an identifier shall stay a finding that
+states both and shall not be written.
+
+`[house] third_party` in `house.toml` shall be an optional array, empty by
+default, validated as `house.exclude` is (AR-29) and naming `house.third_party`
+in each refusal; a family file shall not set it. Only the `spdx` gate shall read
+it: a matching file needs no identifier and is never written. An entry that
+matches no tracked file shall be a finding. When the gate skips files as
+third-party, its message shall state their number.
+
 ## Traceability matrix
 
 The rows name the tests and the criteria below.
@@ -451,6 +472,7 @@ The rows name the tests and the criteria below.
 
 | AR-30 | `test_build_root.py` gives today's paths for an unset or empty variable; places each tree under `<root>/<key>`; expands a leading `~`; refuses a relative value, a file, a root that configuring cannot create, a tree that resolves outside the root through a symlink in the tree or in its parent, and, for lint, a compile entry in no tree; keeps the key stable for one checkout, different for two and the same through a symlinked checkout path; resolves one directory for the host and sanitize trees, configure and build, configure arguments, the compile database merge, build-warnings, lint's profile selection and arguments, and lint's per-tree database; leaves the tidy cache location alone; and prints the standard-error line only when the variable is set. |
 | AR-31 | `test_gtest_source.py` configures real projects against a stand-in GoogleTest that no download can produce: a matching `HOUSE_SOURCE` supplies the source, also when `FETCHCONTENT_SOURCE_DIR_GOOGLETEST` is given empty; a line naming another digest and a missing file stop configuration with the value and the expected line named; a relative value is refused; an explicit `FETCHCONTENT_SOURCE_DIR_GOOGLETEST` wins over a mismatching directory; an existing `GTest::gtest_main` target leaves the variable unread; and across reconfigures of one tree the cache entry stays empty, a broken file is refused and a changed directory is followed. |
+| AR-32 | [Tests and criteria](#ar-32-verification) |
 
 ### AR-1 verification
 
@@ -873,3 +895,34 @@ Each item is a test in `test_build_root.py`.
   the rooted tree passes.
 - `test_the_check_prints_one_stderr_line_only_when_the_root_is_set`: the notice
   appears only when set, and a relative value fails the run.
+
+### AR-32 verification
+
+Each item is in `test_spdx.py`.
+
+- `test_build_code_needs_the_identifier`: each covered name, at the root and
+  nested, in a Python-only repository, fails without the line and passes after
+  `--fix`.
+- `test_configuration_and_similar_names_need_no_identifier`: configuration and
+  look-alike names are not checked.
+- `test_fix_inserts_after_the_reserved_lines` and
+  `test_a_dockerfile_identifier_after_directives_is_accepted`: the line follows
+  an interpreter line or the parser directives and is accepted there.
+- `test_a_source_identifier_stays_within_the_first_three_lines`: a later line
+  is a finding and no second line is added.
+- `test_fix_preserves_line_endings_and_the_byte_order_mark`: the written bytes
+  keep both.
+- `test_fix_never_adds_a_second_identifier` and
+  `test_an_identifier_after_code_is_not_a_leading_one`: a leading identifier is
+  reported with the expected one and the file is unchanged; a later one in code
+  does not count.
+- `test_third_party_files_are_skipped_counted_and_never_written`,
+  `test_a_third_party_entry_is_a_glob_that_does_not_cross_slashes`,
+  `test_a_stale_third_party_entry_is_a_finding`,
+  `test_an_entry_on_an_excluded_path_is_not_stale` and
+  `test_the_callers_pathspec_switches_do_not_change_third_party`: matching,
+  the count, stale entries and the unwritten files.
+- `test_third_party_is_empty_by_default_and_other_gates_still_read_it`,
+  `test_a_malformed_third_party_entry_names_the_key` and
+  `test_a_family_cannot_set_third_party`: the setting's validation and owner.
+- `test_unreadable_build_code_is_unavailable`: an undecodable file returns 2.

@@ -49,14 +49,8 @@ PATHSPEC_VARIABLES = (
 )
 
 
-def tracked(
-    root: Path,
-    platform: str,
-    *patterns: str,
-    exclude: tuple[str, ...] = (),
-) -> tuple[Path, ...]:
-    """List indexed paths outside the platform and the `exclude` glob pathspecs."""
-    skipped = tuple(f":(exclude,glob){entry}" for entry in exclude)
+def indexed(root: Path, *pathspecs: str) -> list[tuple[str, Path]]:
+    """List each index entry's mode and path."""
     # The caller's pathspec switches would change how an entry matches.
     environment = {
         key: value for key, value in os.environ.items() if key not in PATHSPEC_VARIABLES
@@ -67,8 +61,7 @@ def tracked(
         "--stage",
         "-z",
         "--",
-        *patterns,
-        *skipped,
+        *pathspecs,
         env=environment,
     )
     found = []
@@ -76,9 +69,27 @@ def tracked(
         if not row:
             continue
         metadata, name = row.split("\t", 1)
-        if metadata.split()[0] == "160000":
+        found.append((metadata.split()[0], Path(name)))
+    return found
+
+
+def links(root: Path) -> frozenset[Path]:
+    """List indexed symbolic links, also those checked out as text files."""
+    return frozenset(path for mode, path in indexed(root) if mode == "120000")
+
+
+def tracked(
+    root: Path,
+    platform: str,
+    *patterns: str,
+    exclude: tuple[str, ...] = (),
+) -> tuple[Path, ...]:
+    """List indexed paths outside the platform and the `exclude` glob pathspecs."""
+    skipped = tuple(f":(exclude,glob){entry}" for entry in exclude)
+    found = []
+    for mode, path in indexed(root, *patterns, *skipped):
+        if mode == "160000":
             continue
-        path = Path(name)
         if platform != "." and path.is_relative_to(Path(platform)):
             continue
         found.append(path)

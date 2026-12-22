@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 add_library(sample_value STATIC value.cpp)
 target_compile_features(sample_value PUBLIC cxx_std_20)
 target_include_directories(sample_value PUBLIC
