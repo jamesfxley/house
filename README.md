@@ -178,7 +178,7 @@ such an image. The five keys are required: `name` is unique, `tree` is declared
 under `[[trees]]`, `image` is a path relative to that tree's directory, also
 under `HOUSE_BUILD_ROOT`, and both budgets are positive integers.
 
-With a row and the `cxx` language, House registers the `footprint` gate in the
+The rows need the `cxx` language. With a row, House registers the `footprint` gate in the
 `firmware` group, which then needs no `[groups]` entry. A `[[gates]]` entry
 named `footprint` cannot stand beside the rows. The gate reads each image with
 `arm-none-eabi-objdump`. An image over budget fails. A missing image, one older

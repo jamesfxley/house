@@ -340,6 +340,8 @@ FOOTPRINT_KEYS = ("name", "tree", "image", "ram_kib", "flash_kib")
 def footprint_settings(config):
     """Validate the image budgets of the footprint gate (AR-38)."""
     found = rows(config.setdefault("footprint", []), "footprint")
+    if found and "cxx" not in config["house"]["languages"]:
+        problem("footprint", "needs the cxx language in house.languages")
     trees = {tree["name"] for tree in config["trees"]}
     names = set()
     for row in found:

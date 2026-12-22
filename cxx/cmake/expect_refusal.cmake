@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
-# Builds one target and passes only if the build fails with the expected text on
-# a diagnostic line that contains "error:" (AR-39). A failure for another reason
+# Builds one target and passes only if the build fails with the expected text
+# after "error:" on a diagnostic line (AR-39). A failure for another reason
 # does not pass. The text is matched literally.
 #
 #   cmake -DBUILD_DIR=<dir> -DTARGET=<target> -DEXPECT_FILE=<file holding the text>
@@ -51,10 +51,17 @@ while(NOT HOUSE_CXX_ER_REST STREQUAL "")
         continue()
     endif()
     string(FIND "${HOUSE_CXX_ER_LINE}" "error:" HOUSE_CXX_ER_ERROR)
-    string(FIND "${HOUSE_CXX_ER_LINE}" "${EXPECT}" HOUSE_CXX_ER_FOUND)
-    if(NOT HOUSE_CXX_ER_ERROR EQUAL -1 AND NOT HOUSE_CXX_ER_FOUND EQUAL -1)
+    if(HOUSE_CXX_ER_ERROR EQUAL -1)
+        continue()
+    endif()
+    # The path before "error:" is not part of the message.
+    math(EXPR HOUSE_CXX_ER_ERROR "${HOUSE_CXX_ER_ERROR} + 6")
+    string(SUBSTRING "${HOUSE_CXX_ER_LINE}" ${HOUSE_CXX_ER_ERROR} -1
+        HOUSE_CXX_ER_MESSAGE)
+    string(FIND "${HOUSE_CXX_ER_MESSAGE}" "${EXPECT}" HOUSE_CXX_ER_FOUND)
+    if(NOT HOUSE_CXX_ER_FOUND EQUAL -1)
         return()
     endif()
 endwhile()
 message(FATAL_ERROR
-    "${TARGET} failed, but no 'error:' line says '${EXPECT}':\n${OUT}")
+    "${TARGET} failed, but no 'error:' message says '${EXPECT}':\n${OUT}")

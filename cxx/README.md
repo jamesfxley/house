@@ -120,8 +120,8 @@ house_cxx_add_refusal_test(synthetic_refuses_discard PACKAGE synthetic
 
 Also compile the same source without the definition as an ordinary target, as
 here, so that the probe is known to be sound. The test builds its own target
-with `synthetic_strict` and passes only when an `error:` line of the compiler
-output contains `EXPECT` as literal text. A successful build or another failure
+with `synthetic_strict` and passes only when the compiler output contains
+`EXPECT` as literal text after `error:` on one line. A successful build or another failure
 fails it. Call it where testing is enabled.
 
 ### Build context and dependencies

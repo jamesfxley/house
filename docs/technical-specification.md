@@ -569,8 +569,8 @@ shall also declare the schedule `17 3 * * 4`, on which only this job runs.
 a nonempty unique string; `tree`, declared under `[[trees]]`; `image`, a
 relative path inside that tree's directory; and `ram_kib` and `flash_kib`,
 positive integers. A family file shall not set them, and anything else shall
-make the configuration malformed. With at least one row and the `cxx` language,
-House shall register the gate `footprint` in the group `firmware`. Rows shall
+make the configuration malformed, as shall rows without the `cxx` language. With
+at least one row, House shall register the gate `footprint` in the group `firmware`. Rows shall
 make that group exist without a `[groups]` entry, and a `[[gates]]` entry named
 `footprint` beside them shall be refused.
 
@@ -595,8 +595,8 @@ EXPECT <text> [DEFINITIONS ...] [OPTIONS ...] [LIBRARIES ...])` shall add an
 object library outside the default build and the compile database, linked to
 `<package>_strict`, and a CTest test of that name that holds a resource lock on
 the build tree. The test shall pass only when the target fails to build and a
-line of the output that contains `error:`, other than the compiler's source
-excerpt, contains the literal text `EXPECT`, read in the C locale. A missing or
+line of the output, other than the compiler's source excerpt, contains the
+literal text `EXPECT` after `error:`, read in the C locale. A missing or
 empty input, a successful build and any other failure shall fail it.
 
 **AR-40** — `house_cxx_strict_consumer(<target>)`, from
@@ -1272,7 +1272,8 @@ The tests that compile are skipped where `arm-none-eabi-g++` is absent.
   `test_without_rows_there_is_no_firmware_group`,
   `test_an_own_footprint_gate_beside_rows_is_refused_by_name`,
   `test_an_own_footprint_gate_without_rows_works`,
-  `test_the_gate_is_registered_only_with_rows_and_cxx`,
+  `test_the_gate_is_registered_only_with_rows`,
+  `test_rows_without_cxx_are_refused`,
   `test_the_gate_runs_after_the_builds_in_a_group_of_its_own` and
   `test_a_declared_group_keeps_its_place`;
   configuration, registration and selection.

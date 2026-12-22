@@ -385,7 +385,10 @@ def row(**changes):
     return f"[[footprint]]\n{body}"
 
 
-TREE = '[[trees]]\nname = "x"\nprofile = "sample_profiles:x"\n'
+TREE = (
+    '[house]\nlanguages = ["cxx"]\n'
+    '[[trees]]\nname = "x"\nprofile = "sample_profiles:x"\n'
+)
 
 
 @pytest.mark.parametrize(
@@ -467,15 +470,18 @@ def test_an_own_footprint_gate_without_rows_works():
     declarations(EMPTY + OWN)
 
 
-def test_the_gate_is_registered_only_with_rows_and_cxx(budgeted):
+def test_the_gate_is_registered_only_with_rows(budgeted):
     def registered(repo):
         return [gate for gate in builtin(repo) if gate.name == "footprint"]
 
     assert registered(budgeted)
     assert not registered(Repo(budgeted.root, configured(rows=())))
-    python = configured()
-    python["house"]["languages"] = ["python"]
-    assert not registered(Repo(budgeted.root, python))
+
+
+def test_rows_without_cxx_are_refused():
+    text = (row() + TREE).replace('["cxx"]', '["python"]')
+    with pytest.raises(CannotRunError, match="footprint: needs the cxx language"):
+        validate(tomllib.loads(text))
 
 
 def test_the_gate_runs_after_the_builds_in_a_group_of_its_own(budgeted):

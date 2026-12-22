@@ -144,6 +144,7 @@ def test_a_build_that_succeeds_fails_the_test(project):
         ("needs a", "DEFINITIONS PROBE=3"),
         # A file name, which the failing command line and each error line hold.
         ("probe.cpp.o", "DEFINITIONS PROBE=3"),
+        ("probe.cpp", "DEFINITIONS PROBE=3"),
         # A source comment, which the compiler's excerpt shows.
         ("the expected words", "DEFINITIONS PROBE=4"),
         # A regular expression that would match the diagnostic.
@@ -154,7 +155,7 @@ def test_a_build_that_fails_for_another_reason_fails_the_test(
     project, expect, extra,
 ):
     declare(project, expect, extra)
-    fails(project, "failed, but no 'error:' line says")
+    fails(project, "failed, but no 'error:' message says")
 
 
 @pytest.mark.parametrize(

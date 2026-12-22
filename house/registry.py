@@ -46,11 +46,6 @@ def runs_long_fuzz(repo):
     )
 
 
-def holds_footprints(config):
-    """Report whether to register the footprint gate (AR-38)."""
-    return bool(config.get("footprint")) and "cxx" in config["house"]["languages"]
-
-
 def builtin(repo=None):
     names = (
         profile_names(repo)
@@ -72,7 +67,7 @@ def builtin(repo=None):
         *(Lint(name) for name in names),
         ApiDocs(),
         Consumer(),
-        *([Footprint()] if repo and holds_footprints(repo.config) else []),
+        *([Footprint()] if repo and repo.config.get("footprint") else []),
         *([Freshness()] if repo and checks_freshness(repo.config) else []),
         *([Fuzz()] if repo and runs_long_fuzz(repo) else []),
     ]

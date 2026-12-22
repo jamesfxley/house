@@ -48,9 +48,9 @@ and one dependency registry, both in global properties, so every library of a
 build shares the first caller's House copy and the first declaration of each
 dependency, by lowercase name. `house.cmake` includes it from its own directory
 and is the only entry point. The warning set is in `house_warnings.cmake`,
-which the consumer helper in `house_consumer.cmake` shares. A compatible context is the same major version,
-and the same minor version while the major version is 0, at or below the
-selected version. House is included from the selected root, and a family layer
+which the consumer helper in `house_consumer.cmake` shares. A compatible context
+is the same major version, and the same minor version while the major version is
+0, at or below the selected version. House is included from the selected root, and a family layer
 loads its House copy before any library bootstrap runs. The generated
 `cmake/house_bootstrap.cmake` is rendered by `sync` from the platform Gitlink,
 with the version read from the pinned commit, and is opt-in for standalone
