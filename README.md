@@ -476,7 +476,8 @@ Include `.github/workflows/ci.yml` in `sync.files`. Each applicable group gets a
 job; undeclared providers contribute none, while declared unavailable gates keep
 their obligations. `[ci].require` adds matrices and `schedule = "weekly"`.
 Weekly jobs run on schedule or dispatch; other groups run on pushes to `main`,
-pull requests and dispatches. A push to another branch or a tag runs no checks;
+pull requests and dispatches. A group that no row names takes a
+[default](#default-requirements). A push to another branch or a tag runs no checks;
 a branch's pull request does. Checkout uses an immutable action pin, recursive
 submodules and full history. Preparation installs declared tools for the job's
 group; before it, the job restores `~/.cache/house-apt` with
@@ -488,6 +489,22 @@ entry is restored only during its ISO week, so a stale entry stops being used
 within a week. The preparation step stops after 20 minutes. Owned Python tests
 also run in the standards job with warnings
 as errors.
+
+### Default requirements
+
+A row for a group, even one without a matrix, replaces the group's whole
+default.
+
+| Group | Default |
+|---|---|
+| `build`, with the `cxx` language | `Debug` with `sanitize = "address"` and `Release` with `sanitize = "thread"`; without `house_cxx_enable_sanitizers`, the build types `Debug` and `Release` |
+| `lint`, with the `cxx` language | One cell for each lint gate, and the preparation command `python3 dev.py build --configure-only` |
+
+The `lint` cells are `all`, with `sanitize = "address"` when sanitizers are
+declared, each declared tree, `fuzz` if declared, and `sanitize` with each
+sanitizer if declared.
+
+### Matrices, containers and preparation
 
 A C++ lint job, unless weekly, also runs uncached on the weekly schedule. On
 pushes and pull requests it restores clean clang-tidy results with

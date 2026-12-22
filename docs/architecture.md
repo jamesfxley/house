@@ -62,6 +62,8 @@ locations, and lists root-to-leaf instructions with overrides. Normative guides
 and rule chapters remain in the active checkout.
 
 CI renders applicable group metadata and declared matrices without parsing YAML.
+A group that no requirement names takes a default, derived for C++ from the same
+tree names lint selection uses.
 The synced-files check compares exact bytes. Registry creation is delayed until
 rendering so individual gate imports do not initialise the registry recursively.
 Tool preparation reads version references from the pinned manifest and keeps

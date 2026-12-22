@@ -102,7 +102,10 @@ is not evidence that a gate ran.
 
 Follow the pinned CI chapter: build and test, format, lint, standards, installed
 consumers, then scheduled long-budget work in its own concurrency group. Derive
-obligations from applicable gates and declared package modes. Preserve failures
+obligations from applicable gates and declared package modes. House renders
+[default requirements](../../README.md#default-requirements) for C++ build and
+lint and the [long fuzz run](../../README.md#long-fuzz-run); add a
+`[[ci.require]]` row only where a repository needs other cells. Preserve failures
 through logging pipelines; a logger's exit status cannot stand in for a build.
 Use the platform's Python commands across operating systems and verify generated
 workflow coverage. An unavailable renderer or gate blocks that acceptance.

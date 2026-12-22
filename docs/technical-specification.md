@@ -81,7 +81,8 @@ constant axis is a list axis with one value in a matrix without `include`, or a
 key that every entry of an `include`-only matrix sets alike, unless moving those
 keys would leave an entry empty in a matrix of more than one entry. A matrix
 with `include` beside list axes has no constant axis. A job whose matrix keeps
-no axis shall render without a strategy.
+no axis shall render without a strategy. A group that no `ci.require` row
+names shall take the default requirement AR-34 gives it.
 
 **AR-11** — Tool preparation uses the pinned manifest, reuses compatible tools,
 keeps Python packages in an ignored private environment without pip's user cache,
@@ -464,6 +465,17 @@ hold no SDK, device or board artefact. `init` shall write `.gitattributes`
 through the same function before it adds the pin, and `.gitignore` after it, so
 that no pattern refuses the pin's path.
 
+**AR-34** — Where the languages include `cxx` and no `ci.require` row names
+`build`, its job shall have, when `house_cxx_enable_sanitizers` is declared,
+`include` cells of `Debug` with `address` and `Release` with `thread`, and
+otherwise the build types `Debug` and `Release`. Where no row names `lint`, its
+job shall have one cell for each lint gate of the repository: `all`, with
+`sanitize = "address"` when sanitizers are declared; each declared tree; `fuzz`
+if declared; and `sanitize` with `address` and with `thread` if declared. It
+shall also run `python3 dev.py build --configure-only` as preparation. A row for
+the group, with or without a matrix, shall replace the default whole. A
+repository without the `cxx` language shall have neither default.
+
 ## Traceability matrix
 
 The rows name the tests and the criteria below.
@@ -503,6 +515,7 @@ The rows name the tests and the criteria below.
 | AR-31 | `test_gtest_source.py` configures real projects against a stand-in GoogleTest that no download can produce: a matching `HOUSE_SOURCE` supplies the source, also when `FETCHCONTENT_SOURCE_DIR_GOOGLETEST` is given empty; a line naming another digest and a missing file stop configuration with the value and the expected line named; a relative value is refused; an explicit `FETCHCONTENT_SOURCE_DIR_GOOGLETEST` wins over a mismatching directory; an existing `GTest::gtest_main` target leaves the variable unread; and across reconfigures of one tree the cache entry stays empty, a broken file is refused and a changed directory is followed. |
 | AR-32 | [Tests and criteria](#ar-32-verification) |
 | AR-33 | [Tests and criteria](#ar-33-verification) |
+| AR-34 | [Tests and criteria](#ar-34-verification) |
 
 ### AR-1 verification
 
@@ -988,3 +1001,22 @@ Each item is in `test_spdx.py`.
   `test_scaffold_under_autocrlf_true_has_lf_attributes`;
   a scaffold holds both rendered files, tracks no ignored file, and warns about
   no line ending.
+
+### AR-34 verification
+
+- `test_ci_defaults.py`:
+  `test_the_build_default_without_sanitizers_is_debug_and_release` and
+  `test_the_build_default_with_sanitizers_pairs_each_with_a_build_type`;
+  the build cells with and without the sanitizer declaration.
+- `test_ci_defaults.py`:
+  `test_the_lint_default_has_one_cell_for_each_lint_gate`;
+  each combination of declared, fuzz and sanitize trees gives its cells and
+  preparation command, and the cells pass the lint matrix check.
+- `test_ci_defaults.py`:
+  `test_a_row_replaces_the_default_whole` and
+  `test_python_only_jobs_take_no_default_cells`;
+  a row without a matrix leaves no cell or preparation, and Python jobs have
+  neither.
+- `test_initialize.py`:
+  `test_a_cxx_family_renders_the_default_cells_and_matches_them`;
+  a new C++ scaffold renders the cells and passes synced-files.

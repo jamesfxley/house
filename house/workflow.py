@@ -7,6 +7,7 @@ import shlex
 
 from house.core import CannotRunError, read
 from house.gates.lint import selections
+from house.trees import SANITIZERS, sanitize_prefix
 
 CHECKOUT = "actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8"
 WORKFLOW = ".github/workflows/ci.yml"
@@ -161,6 +162,39 @@ def lint_selection(repo, matrix):
             + ", ".join(sorted(names - values)),
         )
     return kept
+
+
+def default_requirement(repo, group):
+    """Return the requirement used when no row names `group` (AR-34)."""
+    if "cxx" not in repo.config["house"]["languages"]:
+        return {}
+    sanitized = sanitize_prefix(repo)
+    if group == "build":
+        # The sanitize tree is always Debug, so these two cells cover every run.
+        if sanitized:
+            cells = [
+                {"build_type": "Debug", "sanitize": "address"},
+                {"build_type": "Release", "sanitize": "thread"},
+            ]
+            return {"matrix": {"include": cells}}
+        return {"matrix": {"build_type": ["Debug", "Release"]}}
+    if group == "lint":
+        cells = []
+        for name in selections(repo):
+            cell = {"lint_tree": name}
+            if name == "sanitize" and sanitized:
+                cells.extend({**cell, "sanitize": value} for value in SANITIZERS)
+                continue
+            # Header coverage reads every compile database, the sanitize tree's
+            # included.
+            if name == "all" and sanitized:
+                cell["sanitize"] = "address"
+            cells.append(cell)
+        return {
+            "matrix": {"include": cells},
+            "prepare": ["python3 dev.py build --configure-only"],
+        }
+    return {}
 
 
 def test_files(repo):
@@ -397,6 +431,8 @@ def model(repo):
             "CI requires a group with no applicable obligations: "
             + ", ".join(sorted(set(requirements) - set(groups))),
         )
+    for group in groups:
+        requirements.setdefault(group, default_requirement(repo, group))
     image = container(repo)
     events = {
         "push": {"branches": ["main"]},
