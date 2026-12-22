@@ -517,19 +517,26 @@ directory `<root>/<name>`, or the build tree's without a root, and a CTest
 
 The generated job `check_fuzz` shall run on schedule and dispatch events only,
 whatever its row says about `schedule`, and take its matrix, container options
-and preparation from that row. It shall restore `~/.cache/house-fuzz` with
-`actions/cache/restore` before the check, set `HOUSE_FUZZ_CORPUS` to that
-directory, and save it with `actions/cache/save` after the check, unless the run
-was cancelled and only on `refs/heads/main`, also when the check failed. The
-restore action reports a failed download as a miss, so when the directory is
-absent after the restore the job shall ask GitHub's cache list, with the
-permission `actions: read`, for an entry on `refs/heads/main` with the prefix. If
-there is one, or the list cannot be read, the job shall fail before the check and
-save nothing. The
-key shall be `house-fuzz-<runner image>-<job index>-<run ID>-<run attempt>`,
-restored by the prefix that ends after the job index. After a failure the job
-shall print each `crash-*`, `leak-*`, `timeout-*` and `oom-*` file below the
-directory with its name and base64 content. A workflow with this job shall also
+and preparation from that row. It shall set `HOUSE_FUZZ_CORPUS` to
+`.house/fuzz-corpus` and, in order:
+
+- restore that directory with `actions/cache/restore`;
+- run `fuzz-corpus verify`, which shall pass if the directory holds exactly the
+  files, by path and size, that its `corpus.json` lists. Otherwise it shall ask
+  GitHub's cache list, with the permission `actions: read`, for an entry on
+  `refs/heads/main` with the key prefix. It shall pass if there is none, and be
+  unavailable if there is one or the list cannot be read, because the restore
+  action reports a failed restore as a miss;
+- run the check;
+- unless the run was cancelled, only on `refs/heads/main`, only after `verify`
+  passed, and also when the check failed, run `fuzz-corpus record`, which shall
+  write `corpus.json`, and then save the directory with `actions/cache/save`;
+- after a failure, if `verify` passed, run `fuzz-corpus failures`, which shall
+  print each `crash-*`, `leak-*`, `timeout-*` and `oom-*` file with its path and
+  base64 content.
+
+The key shall be `house-fuzz-<runner image>-<job index>-<run ID>-<run attempt>`,
+restored by the prefix that ends after the job index. A workflow with this job shall also
 declare the schedule `17 3 * * 4`, on which only this job runs.
 
 ## Traceability matrix
@@ -1139,10 +1146,13 @@ The remotes are local repositories.
   unwritten.
 - `test_fuzz_run.py`:
   `test_the_rendered_job_carries_and_reports_the_corpus`,
-  `test_a_saved_corpus_that_was_not_restored_stops_the_job`,
+  `test_a_corpus_is_verified_before_the_run`,
+  `test_a_damaged_corpus_is_not_whole`,
+  `test_an_unreadable_cache_list_is_no_verdict`,
+  `test_a_job_without_its_environment_is_no_verdict`,
   `test_the_long_run_is_scheduled_whatever_its_row_says`,
   `test_every_other_job_keeps_to_the_first_schedule`,
   `test_a_long_run_alone_declares_both_schedules` and
-  `test_the_report_step_prints_each_failing_input`;
-  the job's steps, keys and conditions, and the report script under `sh` and
-  `bash`.
+  `test_the_failing_inputs_are_printed`;
+  the job's steps, keys and conditions, and each `fuzz-corpus` action against a
+  local cache list.

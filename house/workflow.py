@@ -32,8 +32,8 @@ CACHED_EVENTS = "github.event_name == 'push' || github.event_name == 'pull_reque
 # one weekly run can exceed, so a long fuzz job also runs on the second.
 WEEKLY_CRON = "17 3 * * 1"
 CORPUS_CRON = "17 3 * * 4"
-# The home directory, as for the apt cache.
-FUZZ_CACHE = "~/.cache/house-fuzz"
+# Inside the checkout, so that a job container sees the path the runner does.
+FUZZ_CACHE = ".house/fuzz-corpus"
 
 
 def container(repo):
@@ -208,68 +208,58 @@ def default_requirement(repo, group):
     return {}
 
 
-# libFuzzer prints only small inputs, and the runner is discarded. A job in a
-# container runs `sh`, so the script keeps to POSIX.
-REPORT_INPUTS = r"""if [ -d "$HOME/.cache/house-fuzz" ]; then
-  find "$HOME/.cache/house-fuzz" -type f \( -name 'crash-*' -o -name 'leak-*' \
-    -o -name 'timeout-*' -o -name 'oom-*' \) \
-    -exec sh -c 'for file; do echo "== $file"; base64 "$file"; done' sh {} +
-fi"""
-
-
-# The restore action reports a failed download as a miss. Saving after one would
-# put a corpus grown from the seeds in front of the carried corpus.
-KNOWN_CORPUS = r"""python3 - <<'EOF'
-import json, os, pathlib, sys, urllib.parse, urllib.request
-if (pathlib.Path.home() / ".cache/house-fuzz").is_dir():
-    sys.exit()
-query = urllib.parse.urlencode(
-    {"key": os.environ["CORPUS_PREFIX"], "ref": "refs/heads/main"})
-request = urllib.request.Request(
-    f"{os.environ['GITHUB_API_URL']}/repos/{os.environ['GITHUB_REPOSITORY']}"
-    f"/actions/caches?{query}",
-    headers={"Authorization": "Bearer " + os.environ["GH_TOKEN"]})
-with urllib.request.urlopen(request, timeout=30) as response:
-    count = json.load(response)["total_count"]
-if count:
-    sys.exit("a saved fuzz corpus exists but was not restored; run the job again")
-print("no saved fuzz corpus; starting from the seeds")
-EOF"""
-
-
 def add_fuzz_steps(steps):
     """Carry the long run's corpus around the check, the last of `steps` (AR-36)."""
     prefix = "house-fuzz-" + RUNNER + "-${{ strategy.job-index || 0 }}-"
     key = prefix + "${{ github.run_id }}-${{ github.run_attempt }}"
-    restore = {
-        "name": "Restore fuzz corpus",
-        "uses": RESTORE,
-        "with": {"path": FUZZ_CACHE, "key": key, "restore-keys": prefix},
-    }
-    known = {
-        "name": "Refuse a corpus that was not restored",
-        "id": "fuzz-corpus",
-        "env": {"CORPUS_PREFIX": prefix, "GH_TOKEN": "${{ github.token }}"},
-        "run": KNOWN_CORPUS,
-    }
+    corpus = {"HOUSE_FUZZ_CORPUS": FUZZ_CACHE}
+    command = "python3 dev.py fuzz-corpus "
+    before = [
+        {
+            "name": "Restore fuzz corpus",
+            "uses": RESTORE,
+            "with": {"path": FUZZ_CACHE, "key": key, "restore-keys": prefix},
+        },
+        {
+            "name": "Verify fuzz corpus",
+            "id": "verified",
+            "env": {
+                **corpus,
+                "CORPUS_PREFIX": prefix,
+                "GH_TOKEN": "${{ github.token }}",
+            },
+            "run": command + 'verify "$CORPUS_PREFIX"',
+        },
+    ]
     # Saved after a failure too: the corpus then holds the failing input.
-    save = {
-        "name": "Save fuzz corpus",
-        "if": (
-            "${{ !cancelled() && steps.fuzz-corpus.outcome == 'success' "
-            "&& github.ref == 'refs/heads/main' }}"
-        ),
-        "uses": SAVE,
-        "with": {"path": FUZZ_CACHE, "key": key},
-    }
-    report = {
-        "name": "Print failing fuzz inputs",
-        "if": "${{ failure() }}",
-        "run": REPORT_INPUTS,
-    }
-    steps[-1]["env"] = {"HOUSE_FUZZ_CORPUS": FUZZ_CACHE}
-    steps[-1:-1] = [restore, known]
-    steps.extend([save, report])
+    verified = (
+        "!cancelled() && steps.verified.outcome == 'success' "
+        "&& github.ref == 'refs/heads/main'"
+    )
+    after = [
+        {
+            "name": "Record fuzz corpus",
+            "id": "recorded",
+            "if": "${{ " + verified + " }}",
+            "env": corpus,
+            "run": command + "record",
+        },
+        {
+            "name": "Save fuzz corpus",
+            "if": "${{ !cancelled() && steps.recorded.outcome == 'success' }}",
+            "uses": SAVE,
+            "with": {"path": FUZZ_CACHE, "key": key},
+        },
+        {
+            "name": "Print failing fuzz inputs",
+            "if": "${{ failure() && steps.verified.outcome == 'success' }}",
+            "env": corpus,
+            "run": command + "failures",
+        },
+    ]
+    steps[-1]["env"] = corpus
+    steps[-1:-1] = before
+    steps.extend(after)
 
 
 def test_files(repo):

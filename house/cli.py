@@ -8,7 +8,7 @@ import logging
 import sys
 from pathlib import Path
 
-from house import VERSION, context, hooks, initialize, toolchain
+from house import VERSION, context, corpus, hooks, initialize, toolchain
 from house.api import Finding, Repo, Result
 from house.build import build as build_all
 from house.config import extension_module, load
@@ -101,6 +101,13 @@ def infrastructure_parsers(commands):
     execution = chain_commands.add_parser("run")
     execution.add_argument("tool")
     execution.add_argument("args", nargs=argparse.REMAINDER)
+    carried = commands.add_parser(
+        "fuzz-corpus", help="carry the long fuzz run's corpus between CI runs",
+    )
+    steps = carried.add_subparsers(dest="action", required=True)
+    steps.add_parser("verify").add_argument("prefix", help="cache key prefix")
+    steps.add_parser("record")
+    steps.add_parser("failures")
 
 
 class MissingGate:
@@ -285,6 +292,12 @@ def infrastructure_command(repo, args):
         return toolchain_command(repo, args)
     if args.command == "doctor":
         return doctor_command(repo, args)
+    if args.command == "fuzz-corpus":
+        if args.action == "verify":
+            return report(corpus.verify(repo, args.prefix))
+        return report({"record": corpus.record, "failures": corpus.failures}[
+            args.action
+        ](repo))
     return None
 
 

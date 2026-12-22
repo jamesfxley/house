@@ -3,21 +3,21 @@
 
 import base64
 import json
-import os
 import shutil
-import subprocess
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 import pytest
 
+from house.cli import auxiliary, parser
+from house.core import CannotRunError
 from house.gates import fuzz
 from house.gates.fuzz import Fuzz, corpus_root
 from house.registry import builtin
 from house.runner import Runner, execute
 from house.trees import Tree
-from house.workflow import KNOWN_CORPUS, REPORT_INPUTS, RESTORE, SAVE, model
+from house.workflow import RESTORE, SAVE, model
 from tests.cmake_support import MODULE
 
 DECLARE = "house_cxx_declare_fuzzers_option(SAMPLE)\n"
@@ -105,39 +105,51 @@ def test_the_rendered_job_carries_and_reports_the_corpus(fuzzing):
         "${{ github.event_name == 'schedule' || " + DISPATCH + " }}"
     )
     steps = job["steps"]
-    assert [step.get("name") for step in steps[-6:]] == [
+    assert [step.get("name") for step in steps[-7:]] == [
         "Prepare fuzz input 1",
         "Restore fuzz corpus",
-        "Refuse a corpus that was not restored",
+        "Verify fuzz corpus",
         "Check fuzz",
+        "Record fuzz corpus",
         "Save fuzz corpus",
         "Print failing fuzz inputs",
     ]
-    restore, known, check, save, report = steps[-5:]
+    restore, verify, check, record, save, failures = steps[-6:]
     prefix = "house-fuzz-ubuntu-26.04-${{ strategy.job-index || 0 }}-"
     key = prefix + "${{ github.run_id }}-${{ github.run_attempt }}"
+    # A path in the checkout is the same in a job container and on the runner.
+    path = ".house/fuzz-corpus"
+    environment = {"HOUSE_FUZZ_CORPUS": path}
     assert restore["uses"] == RESTORE
-    assert restore["with"] == {
-        "path": "~/.cache/house-fuzz", "key": key, "restore-keys": prefix,
-    }
+    assert restore["with"] == {"path": path, "key": key, "restore-keys": prefix}
     assert "if" not in restore
-    assert "if" not in known
-    assert known["id"] == "fuzz-corpus"
-    assert known["run"] == KNOWN_CORPUS
-    assert known["env"] == {
-        "CORPUS_PREFIX": prefix, "GH_TOKEN": "${{ github.token }}",
+    assert verify == {
+        "name": "Verify fuzz corpus",
+        "id": "verified",
+        "env": {
+            **environment, "CORPUS_PREFIX": prefix, "GH_TOKEN": "${{ github.token }}",
+        },
+        "run": 'python3 dev.py fuzz-corpus verify "$CORPUS_PREFIX"',
     }
     assert job["permissions"] == {"contents": "read", "actions": "read"}
     assert check["run"] == "python3 dev.py check --ci --group fuzz"
-    assert check["env"] == {"HOUSE_FUZZ_CORPUS": "~/.cache/house-fuzz"}
-    assert save["uses"] == SAVE
-    assert save["with"] == {"path": "~/.cache/house-fuzz", "key": key}
-    assert save["if"] == (
-        "${{ !cancelled() && steps.fuzz-corpus.outcome == 'success' "
+    assert check["env"] == environment
+    assert record["if"] == (
+        "${{ !cancelled() && steps.verified.outcome == 'success' "
         "&& github.ref == 'refs/heads/main' }}"
     )
-    assert report["if"] == "${{ failure() }}"
-    assert report["run"] == REPORT_INPUTS
+    assert record["id"] == "recorded"
+    assert record["run"] == "python3 dev.py fuzz-corpus record"
+    assert save["if"] == (
+        "${{ !cancelled() && steps.recorded.outcome == 'success' }}"
+    )
+    assert save["uses"] == SAVE
+    assert save["with"] == {"path": path, "key": key}
+    assert failures["if"] == (
+        "${{ failure() && steps.verified.outcome == 'success' }}"
+    )
+    assert failures["run"] == "python3 dev.py fuzz-corpus failures"
+    assert record["env"] == failures["env"] == environment
 
 
 @pytest.fixture
@@ -163,40 +175,32 @@ def caches():
     server.server_close()
 
 
-@pytest.mark.parametrize(
-    ("restored", "reply", "passes"),
-    [
-        (True, {"count": 1}, True),
-        (False, {"count": 0}, True),
-        (False, {"count": 2}, False),
-        (False, {"status": 503}, False),
-    ],
-)
-def test_a_saved_corpus_that_was_not_restored_stops_the_job(
-    caches, tmp_path, restored, reply, passes,
-):
-    url, seen, answer = caches
-    answer.update(reply)
-    if restored:
-        (tmp_path / ".cache/house-fuzz").mkdir(parents=True)
-    done = subprocess.run(
-        ["sh", "-c", KNOWN_CORPUS],
-        env={
-            "PATH": os.environ["PATH"],
-            "HOME": str(tmp_path),
-            "GITHUB_API_URL": url,
-            "GITHUB_REPOSITORY": "sample/library",
-            "GH_TOKEN": "token",
-            "CORPUS_PREFIX": "house-fuzz-x-0-",
-        },
-        capture_output=True,
-        encoding="utf-8",
-        check=False,
-    )
-    assert (done.returncode == 0) is passes, done.stderr
-    if restored:
-        assert not seen
-        return
+@pytest.fixture
+def carried(repo, monkeypatch, caches):
+    """Return the corpus directory of a job that GitHub runs."""
+    monkeypatch.setenv("HOUSE_FUZZ_CORPUS", ".house/fuzz-corpus")
+    monkeypatch.setenv("GITHUB_API_URL", caches[0])
+    monkeypatch.setenv("GITHUB_REPOSITORY", "sample/library")
+    monkeypatch.setenv("GH_TOKEN", "token")
+    return repo.root / ".house/fuzz-corpus"
+
+
+def fuzz_corpus(repo, *args):
+    return auxiliary(repo, parser().parse_args(["fuzz-corpus", *args]))
+
+
+def recorded(repo, root):
+    """Fill `root` as a finished run leaves it."""
+    (root / "parser").mkdir(parents=True)
+    (root / "parser/one").write_bytes(b"1")
+    (root / "parser/two").write_bytes(b"22")
+    assert fuzz_corpus(repo, "record") == 0
+
+
+def test_a_corpus_is_verified_before_the_run(repo, carried, caches, capsys):
+    _, seen, answer = caches
+    assert fuzz_corpus(repo, "verify", "house-fuzz-x-0-") == 0
+    assert "starting from the seeds" in capsys.readouterr().out
     assert seen == [
         (
             (
@@ -206,8 +210,66 @@ def test_a_saved_corpus_that_was_not_restored_stops_the_job(
             "Bearer token",
         ),
     ]
-    if answer["count"]:
-        assert "exists but was not restored" in done.stderr
+    answer["count"] = 1
+    with pytest.raises(CannotRunError, match="start with house-fuzz-x-0-"):
+        fuzz_corpus(repo, "verify", "house-fuzz-x-0-")
+    recorded(repo, carried)
+    seen.clear()
+    assert fuzz_corpus(repo, "verify", "house-fuzz-x-0-") == 0
+    assert "restored 2 fuzz inputs" in capsys.readouterr().out
+    assert not seen
+
+
+@pytest.mark.parametrize("damage", ["missing", "short", "unlisted", "no list", "cut"])
+def test_a_damaged_corpus_is_not_whole(repo, carried, caches, damage):
+    caches[2]["count"] = 1
+    recorded(repo, carried)
+    listing = carried / "corpus.json"
+    if damage == "missing":
+        (carried / "parser/two").unlink()
+    elif damage == "short":
+        (carried / "parser/two").write_bytes(b"2")
+    elif damage == "unlisted":
+        (carried / "parser/three").write_bytes(b"3")
+    elif damage == "no list":
+        listing.unlink()
+    else:
+        listing.write_text(listing.read_text()[:-5])
+    with pytest.raises(CannotRunError, match="not restored whole"):
+        fuzz_corpus(repo, "verify", "x")
+
+
+@pytest.mark.parametrize("reply", [{"status": 503}, {"count": None}])
+@pytest.mark.usefixtures("carried")
+def test_an_unreadable_cache_list_is_no_verdict(repo, caches, reply):
+    caches[2].update(reply)
+    with pytest.raises(CannotRunError, match="cache list"):
+        fuzz_corpus(repo, "verify", "x")
+
+
+@pytest.mark.usefixtures("carried")
+def test_a_job_without_its_environment_is_no_verdict(repo, monkeypatch):
+    monkeypatch.delenv("GH_TOKEN")
+    with pytest.raises(CannotRunError, match="GH_TOKEN is not set"):
+        fuzz_corpus(repo, "verify", "x")
+    monkeypatch.delenv("HOUSE_FUZZ_CORPUS")
+    with pytest.raises(CannotRunError, match="HOUSE_FUZZ_CORPUS names no directory"):
+        fuzz_corpus(repo, "record")
+
+
+def test_the_failing_inputs_are_printed(repo, carried, capsys):
+    assert fuzz_corpus(repo, "failures") == 0
+    assert "no failing fuzz input" in capsys.readouterr().out
+    (carried / "parser").mkdir(parents=True)
+    failing = ["crash-a", "leak-b", "oom-d", "timeout-c"]
+    for name in [*failing, "0123abcd"]:
+        (carried / "parser" / name).write_bytes(name.encode())
+    assert fuzz_corpus(repo, "failures") == 0
+    assert capsys.readouterr().out.splitlines() == [
+        line
+        for name in failing
+        for line in (f"== parser/{name}", base64.b64encode(name.encode()).decode())
+    ]
 
 
 @pytest.mark.parametrize("row", [{}, {"schedule": "weekly"}])
@@ -250,32 +312,6 @@ def test_a_long_run_alone_declares_both_schedules(repo, write):
     write("CMakeLists.txt", DECLARE)
     repo.config["ci"]["require"] = [{"group": "lint", "schedule": "weekly"}]
     assert len(model(repo)["on"]["schedule"]) == 2
-
-
-@pytest.mark.parametrize("shell", ["sh", "bash"])
-def test_the_report_step_prints_each_failing_input(tmp_path, shell):
-    corpus = tmp_path / ".cache/house-fuzz/parser fuzz"
-    corpus.mkdir(parents=True)
-    failing = ["crash-a", "leak-b", "timeout-c", "oom-d"]
-    for name in [*failing, "0123abcd"]:
-        (corpus / name).write_bytes(name.encode())
-
-    def report(home):
-        done = subprocess.run(
-            [shell, "-e", "-c", REPORT_INPUTS],
-            capture_output=True,
-            text=True,
-            check=True,
-            env={**os.environ, "HOME": str(home)},
-        )
-        return done.stdout.splitlines()
-
-    lines = report(tmp_path)
-    for name in failing:
-        at = lines.index(f"== {corpus / name}")
-        assert lines[at + 1] == base64.b64encode(name.encode()).decode()
-    assert len(lines) == 2 * len(failing)
-    assert report(tmp_path / "absent") == []
 
 
 @pytest.mark.parametrize(
