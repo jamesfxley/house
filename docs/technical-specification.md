@@ -43,6 +43,12 @@ evidence shall cover a complete compilation, and warnings shall fail.
 Language-selected sync output shall not introduce C++ tools into a Python-only
 repository; overlays shall retain base lists and be deterministic.
 
+The formatter configuration shall order includes (CXX-01.4) as the matching
+header of a source file, also of its `_test` or `_unittest` form; then the C++
+and C standard library headers; then every other angle include; then quoted
+includes. Each group shall be sorted and separated by a blank line. An angle
+include with no directory and no extension counts as the standard library.
+
 **AR-7** — A gate whose owning provider is absent from the declared languages
 is not applicable, contributes no CI obligation, and is listed with its reason.
 Unavailable gates of declared providers retain strict CI skip/failure behaviour.
@@ -581,6 +587,11 @@ The rows name the tests and the criteria below.
 - `test_language_gates.py`:
   `test_python_only_sync_omits_cpp_files`;
   Python output excludes C++ copies.
+- `test_language_gates.py`:
+  `test_format_orders_includes_after_the_matching_header`;
+  the format gate rejects a disordered file, and `--write` puts the matching
+  header of a `.cpp`, `_test.cpp` or `.c` file, the standard library, the other
+  angle includes and the quoted includes in that order, one blank line apart.
 - `test_sync.py`:
   `test_overlay_preserves_base_and_is_byte_identical`;
   overlays preserve lists and deterministic bytes.
