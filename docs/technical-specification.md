@@ -598,9 +598,9 @@ on the build tree. The test shall pass only when the target fails to build and
 the message of a compiler error at a line of a source contains the literal text
 `EXPECT`, read in the C locale. Such an error reads `<file>:<line>: error:`,
 with an optional column. A fatal error, an error of the build tool or the
-compiler driver, a file path and the compiler's source excerpt shall not count.
-A missing or empty input, a successful build and any other failure shall fail
-it.
+compiler driver, the file path before `error:` and the compiler's source excerpt
+shall not count. A missing or empty input, a successful build and any other
+failure shall fail it.
 
 **AR-40** — `house_cxx_strict_consumer(<target>)`, from
 `cxx/cmake/house_consumer.cmake`, shall set `NO_SYSTEM_FROM_IMPORTED` on the
@@ -613,8 +613,8 @@ source and an extra argument shall be configuration errors. Including the file
 shall define functions only and need neither `house.cmake` nor a build context.
 A directory that a package itself exports as a system directory stays one. The
 consumer gate shall pass `CMAKE_MODULE_PATH` to every consumer project: the
-value that the profile, `BUILD_ARGS` or the case sets, if any, then the pinned
-House's `cxx/cmake`.
+value that the profile, `BUILD_ARGS` or the case passes as an argument, if any,
+then the pinned House's `cxx/cmake`.
 
 ## Traceability matrix
 
@@ -1319,6 +1319,7 @@ The tests that compile are skipped where `arm-none-eabi-g++` is absent.
   `test_strict_warnings_refuse_a_discarded_result`,
   `test_quotes_are_those_of_the_c_locale`,
   `test_coloured_diagnostics_are_read`, `test_options_reach_the_probe`,
+  `test_a_diagnostic_without_a_column_is_read`,
   `test_libraries_reach_the_probe`,
   `test_a_build_that_succeeds_fails_the_test`,
   `test_a_build_that_fails_for_another_reason_fails_the_test`,

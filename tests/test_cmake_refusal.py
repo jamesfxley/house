@@ -27,7 +27,7 @@ void call() { status(); }
 undeclared_name value;
 #endif
 #if PROBE == 4
-int broken = missing;  // error: the expected words
+int broken = missing;  // probe.cpp:9: error: the expected words
 #endif
 #if PROBE == 5
 #include "fixed/capacity.hpp"
@@ -120,6 +120,11 @@ def test_coloured_diagnostics_are_read(project, monkeypatch):
 
 def test_options_reach_the_probe(project):
     declare(project, "needs a;", "OPTIONS -DPROBE=1")
+    passes(project)
+
+
+def test_a_diagnostic_without_a_column_is_read(project):
+    declare(project, "needs a;", "DEFINITIONS PROBE=1 OPTIONS -fno-show-column")
     passes(project)
 
 

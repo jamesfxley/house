@@ -121,8 +121,9 @@ house_cxx_add_refusal_test(synthetic_refuses_discard PACKAGE synthetic
 Also compile the same source without the definition as an ordinary target, as
 here, so that the probe is known to be sound. The test builds its own target
 with `synthetic_strict` and passes only when a compiler error at a line of a
-source contains `EXPECT` as literal text in its message. A successful build or
-another failure fails it. Call it where testing is enabled.
+source contains `EXPECT` as literal text in its message. A fatal error, such as
+a missing header or a template nested too deeply, does not count. A successful
+build or another failure fails it. Call it where testing is enabled.
 
 ### Build context and dependencies
 
@@ -314,7 +315,9 @@ never run, because cross-compiled executables cannot run on the host.
 
 A consumer project may compile installed headers as a strict consumer does. The
 gate adds House's modules to `CMAKE_MODULE_PATH`, after any value that the
-profile, `BUILD_ARGS` or the case sets, so the project writes:
+profile, `BUILD_ARGS` or the case passes as an argument. A toolchain file
+extends the variable with `list(APPEND ...)`, because `set` would hide House's
+modules. The project writes:
 
 ```cmake
 add_executable(consumer main.cpp)

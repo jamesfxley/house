@@ -642,6 +642,8 @@ def test_a_case_consumer_gets_the_module_path_too(rooted, write):
         (["-DCMAKE_MODULE_PATH=/own;/two"], "/own;/two;" + MODULES),
         (["-DCMAKE_MODULE_PATH:PATH=/own"], "/own;" + MODULES),
         (["-D", "CMAKE_MODULE_PATH=/own"], "/own;" + MODULES),
+        (["-D CMAKE_MODULE_PATH=/own"], "/own;" + MODULES),
+        (["-DCMAKE_MODULE_PATH:=/own"], "/own;" + MODULES),
         (["-DCMAKE_MODULE_PATH=/a", "-DCMAKE_MODULE_PATH=/b"], "/b;" + MODULES),
         (["-DOTHER_CMAKE_MODULE_PATH=/a"], MODULES),
     ],

@@ -17,7 +17,7 @@ from house.trees import configure_args, tests_prefix, trees
 
 # A consumer project may include House's consumer helper (AR-40).
 MODULES = (Path(__file__).resolve().parents[2] / "cxx" / "cmake").as_posix()
-MODULE_PATH = re.compile(r"(?:-D)?CMAKE_MODULE_PATH(?::\w+)?=(.*)", re.DOTALL)
+MODULE_PATH = re.compile(r"(?:-D\s*)?CMAKE_MODULE_PATH(?::\w*)?=(.*)", re.DOTALL)
 PRODUCER = ("producer-configure", "producer-build", "producer-install")
 
 
