@@ -37,6 +37,7 @@ submodule initialisation command.
 | `build-warnings` | `house.gates.build_warnings` | Complete build evidence and owned-source warning backstop |
 | `consumer` | `house.gates.consumer` | Isolated install, prefix relocation and indexed find_package consumer builds per installable package mode, and the host programs a package names in `consumer_executables` |
 | `api-docs` | `house.gates.api_docs` | Public input directories and Doxygen warning checks |
+| `platform-freshness` | `house.gates.freshness` | The platform and C++ dependency pins against the latest release of each |
 
 An unknown gate or an empty requested group exits with status 2.
 
@@ -499,10 +500,24 @@ default.
 |---|---|
 | `build`, with the `cxx` language | `Debug` with `sanitize = "address"` and `Release` with `sanitize = "thread"`; without `house_cxx_enable_sanitizers`, the build types `Debug` and `Release` |
 | `lint`, with the `cxx` language | One cell for each lint gate, and the preparation command `python3 dev.py build --configure-only` |
+| `online` | `schedule = "weekly"` |
 
 The `lint` cells are `all`, with `sanitize = "address"` when sanitizers are
 declared, each declared tree, `fuzz` if declared, and `sanitize` with each
 sanitizer if declared.
+
+### Pin freshness
+
+A repository with `house.repository`, a platform other than `.` and no `family`
+key registers `platform-freshness`; a family watches the pins of its members.
+The gate compares the platform gitlink, and each literal `house_cxx_dependency`
+revision in the root `CMakeLists.txt`, with the latest release of its
+repository. A release is an annotated `vX.Y.Z` tag. A pin behind the release, or
+at a commit no release names, passes with a line for it, and on GitHub with a
+warning annotation. A repository that cannot be read or has no release, a
+missing gitlink or a call whose repository or commit ID is not literal returns
+exit 2. Run it with `python3 dev.py gate platform-freshness`; it needs the
+network.
 
 ### Matrices, containers and preparation
 

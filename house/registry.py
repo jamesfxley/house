@@ -10,10 +10,26 @@ from house.gates.consumer import Consumer
 from house.gates.deviations import Deviations
 from house.gates.doc_links import DocLinks
 from house.gates.format import Format
+from house.gates.freshness import Freshness
 from house.gates.lint import Lint
 from house.gates.spdx import Spdx
 from house.gates.synced_files import SyncedFiles
 from house.trees import profile_names
+
+
+def checks_freshness(config):
+    """Report whether the repository itself watches its pins (AR-35).
+
+    A family's members leave that to the family.
+    """
+    house = config["house"]
+    return (
+        "repository" in house
+        and house["platform"] != "."
+        and not config.get("family")
+    )
+
+
 
 
 def builtin(repo=None):
@@ -37,4 +53,5 @@ def builtin(repo=None):
         *(Lint(name) for name in names),
         ApiDocs(),
         Consumer(),
+        *([Freshness()] if repo and checks_freshness(repo.config) else []),
     ]

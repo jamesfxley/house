@@ -82,7 +82,7 @@ key that every entry of an `include`-only matrix sets alike, unless moving those
 keys would leave an entry empty in a matrix of more than one entry. A matrix
 with `include` beside list axes has no constant axis. A job whose matrix keeps
 no axis shall render without a strategy. A group that no `ci.require` row
-names shall take the default requirement AR-34 gives it.
+names shall take the default requirement AR-34 or AR-35 gives it.
 
 **AR-11** — Tool preparation uses the pinned manifest, reuses compatible tools,
 keeps Python packages in an ignored private environment without pip's user cache,
@@ -476,6 +476,23 @@ shall also run `python3 dev.py build --configure-only` as preparation. A row for
 the group, with or without a matrix, shall replace the default whole. A
 repository without the `cxx` language shall have neither default.
 
+**AR-35** — A repository with `house.repository`, a platform other than `.` and
+no `family` key shall register the gate `platform-freshness` in the `online`
+group. The gate shall compare the platform gitlink with the releases of
+`house.repository`, and the revision of each `house_cxx_dependency` call in the
+root `CMakeLists.txt` with the releases of that call's repository. A release is
+an annotated `vX.Y.Z` tag, listed by `git ls-remote --tags` with terminal
+prompts off; versions compare as integers. A call is read as CMake reads it:
+arguments may be quoted, in any order and over several lines, and a commented
+call is no call. A pin at the latest release shall pass. A pin behind it, or at
+a commit no release names, shall pass with a line for that pin and, under
+`GITHUB_ACTIONS=true`, a `::warning title=platform-freshness::` line starting at
+the first column. A remote that cannot be read or has no release, a missing
+gitlink and a call whose repository or full commit ID is not literal shall be
+unavailable, naming the URL or the dependency, without hiding the verdicts on
+the other pins. Where no `ci.require` row names `online`, its job shall run
+weekly.
+
 ## Traceability matrix
 
 The rows name the tests and the criteria below.
@@ -516,6 +533,7 @@ The rows name the tests and the criteria below.
 | AR-32 | [Tests and criteria](#ar-32-verification) |
 | AR-33 | [Tests and criteria](#ar-33-verification) |
 | AR-34 | [Tests and criteria](#ar-34-verification) |
+| AR-35 | [Tests and criteria](#ar-35-verification) |
 
 ### AR-1 verification
 
@@ -1020,3 +1038,28 @@ Each item is in `test_spdx.py`.
 - `test_initialize.py`:
   `test_a_cxx_family_renders_the_default_cells_and_matches_them`;
   a new C++ scaffold renders the cells and passes synced-files.
+
+### AR-35 verification
+
+The remotes are local repositories.
+
+- `test_freshness.py`:
+  `test_current_pins_pass_without_an_annotation`,
+  `test_a_pin_behind_passes_and_is_annotated_on_github` and
+  `test_a_lightweight_tag_is_no_release`;
+  current, behind and unreleased pins, integer version order and the warning
+  lines.
+- `test_freshness.py`:
+  `test_an_unread_pin_does_not_hide_the_others`,
+  `test_a_missing_gitlink_is_no_verdict` and
+  `test_a_call_without_literals_is_no_verdict`;
+  each unavailable input names its URL or dependency.
+- `test_freshness.py`:
+  `test_calls_are_read_as_cmake_reads_them`,
+  `test_ls_remote_never_prompts` and `test_arguments_are_refused`.
+- `test_freshness.py`:
+  `test_only_a_repository_that_owns_its_pins_registers_the_gate` and
+  `test_the_gate_gives_a_weekly_online_job`.
+- `test_ci_defaults.py`:
+  `test_online_is_weekly_without_a_row` and
+  `test_an_online_row_without_a_schedule_replaces_the_weekly_default`.

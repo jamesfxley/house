@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Render the requirements used when no row names a group (AR-34)."""
+"""Render the requirements used when no row names a group (AR-34, AR-35)."""
 
 import pytest
 
@@ -94,3 +94,38 @@ def test_python_only_jobs_take_no_default_cells(repo, write):
     for job in model(repo)["jobs"].values():
         assert "strategy" not in job
         assert PREPARE not in commands(job)
+
+
+@pytest.fixture
+def online(repo, write):
+    write("online_fixture.py", """from house.api import Result
+class Online:
+    name = "online-sample"
+    group = "online"
+    def applies(self, repo):
+        return True
+    def run(self, repo, argv):
+        return Result.ok()
+GATE = Online()
+""")
+    repo.config["gates"] = [
+        {"name": "online-sample", "module": "online_fixture", "group": "online"},
+    ]
+    return repo
+
+
+def test_online_is_weekly_without_a_row(online):
+    data = model(online)
+    assert data["on"]["schedule"] == [{"cron": "17 3 * * 1"}]
+    assert data["jobs"]["check_online"]["if"].startswith(
+        "${{ github.event_name == 'schedule' || ",
+    )
+
+
+def test_an_online_row_without_a_schedule_replaces_the_weekly_default(online):
+    online.config["ci"]["require"] = [{"group": "online"}]
+    data = model(online)
+    assert "schedule" not in data["on"]
+    assert data["jobs"]["check_online"]["if"] == (
+        "${{ github.event_name != 'schedule' }}"
+    )

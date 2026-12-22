@@ -31,6 +31,9 @@ warning logs. `gate api-docs` checks the package Doxyfiles. Clang tooling must
 match the pinned major; Python lint uses the pinned Ruff version. A valid input
 is UTF-8. Unavailable tools or unreadable inputs return 2; reported faults
 return 1.
+`python3 dev.py gate platform-freshness` checks the platform and dependency pins
+online; see [pin freshness](../README.md#pin-freshness).
+
 
 Use `python3 dev.py gate consumer` for installed package checks, or select a
 single tree with `--tree NAME`. Each installable package supplies an indexed

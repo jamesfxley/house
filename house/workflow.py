@@ -165,7 +165,9 @@ def lint_selection(repo, matrix):
 
 
 def default_requirement(repo, group):
-    """Return the requirement used when no row names `group` (AR-34)."""
+    """Return the requirement used when no row names `group` (AR-34, AR-35)."""
+    if group == "online":
+        return {"schedule": "weekly"}
     if "cxx" not in repo.config["house"]["languages"]:
         return {}
     sanitized = sanitize_prefix(repo)
