@@ -1,7 +1,8 @@
 # Usage
 
 Run `python3 dev.py check` from a checkout, or `py -3 dev.py check` on Windows.
-`check --list` reports applicability. `check --all` adds the online state checks;
+`check --list` reports applicability. `check --all` adds the online state checks,
+but not the long fuzz run;
 `check --ci` requires a reason for a skip. `gate NAME` selects one gate.
 
 `python3 dev.py sync` writes declared configuration copies; `sync --check`
@@ -31,9 +32,12 @@ warning logs. `gate api-docs` checks the package Doxyfiles. Clang tooling must
 match the pinned major; Python lint uses the pinned Ruff version. A valid input
 is UTF-8. Unavailable tools or unreadable inputs return 2; reported faults
 return 1.
-`python3 dev.py gate platform-freshness` checks the platform and dependency pins
-online; see [pin freshness](../README.md#pin-freshness).
 
+`python3 dev.py gate fuzz --seconds 60` runs each fuzzer for a minute; without
+`--seconds` each runs for 600 s. See the
+[long fuzz run](../README.md#long-fuzz-run) for the carried corpus, and
+[pin freshness](../README.md#pin-freshness) for the online check of the platform
+and dependency pins.
 
 Use `python3 dev.py gate consumer` for installed package checks, or select a
 single tree with `--tree NAME`. Each installable package supplies an indexed

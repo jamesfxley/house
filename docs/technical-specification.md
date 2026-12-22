@@ -82,7 +82,10 @@ key that every entry of an `include`-only matrix sets alike, unless moving those
 keys would leave an entry empty in a matrix of more than one entry. A matrix
 with `include` beside list axes has no constant axis. A job whose matrix keeps
 no axis shall render without a strategy. A group that no `ci.require` row
-names shall take the default requirement AR-34 or AR-35 gives it.
+names shall take the default requirement AR-34 or AR-35 gives it. Where the
+workflow holds the long fuzz job of AR-36, every other job that runs on a
+schedule shall run on the first schedule only; without that job, event
+conditions shall not depend on which schedule started the run.
 
 **AR-11** — Tool preparation uses the pinned manifest, reuses compatible tools,
 keeps Python packages in an ignored private environment without pip's user cache,
@@ -493,6 +496,34 @@ unavailable, naming the URL or the dependency, without hiding the verdicts on
 the other pins. Where no `ci.require` row names `online`, its job shall run
 weekly.
 
+**AR-36** — Where the languages include `cxx` and the root `CMakeLists.txt`
+declares `house_cxx_declare_fuzzers_option`, House shall register the gate
+`fuzz` in the `fuzz` group, unless the repository declares a gate or a group of
+that name, which shall then behave as declared. `check` and `check --all` shall
+leave the `fuzz` group out. The gate shall configure the fuzz tree's arguments
+in `build-fuzz-long`, build it clean and run only the tests labelled `fuzz`,
+failing when there is none. It shall always pass `HOUSE_CXX_FUZZ_SECONDS`, 600
+unless `--seconds` gives another positive integer, and
+`HOUSE_CXX_FUZZ_CORPUS_ROOT`, taken from `HOUSE_FUZZ_CORPUS`, where `~` expands
+and a relative directory starts at the checkout root, and empty when that
+variable is unset or empty. With a budget, the test of each
+`house_cxx_add_fuzzer` shall use `-max_total_time`, `-seed=0`, the work
+directory `<root>/<name>`, or the build tree's without a root, and a CTest
+`TIMEOUT` of the budget plus 300 s. Without a budget it shall use `-runs` and
+`-seed=1`.
+
+The generated job `check_fuzz` shall run on schedule and dispatch events only,
+whatever its row says about `schedule`, and take its matrix, container options
+and preparation from that row. It shall restore `~/.cache/house-fuzz` with
+`actions/cache/restore` before the check, set `HOUSE_FUZZ_CORPUS` to that
+directory, and save it with `actions/cache/save` after the check, unless the run
+was cancelled and only on `refs/heads/main`, also when the check failed. The
+key shall be `house-fuzz-<runner image>-<job index>-<run ID>-<run attempt>`,
+restored by the prefix that ends after the job index. After a failure the job
+shall print each `crash-*`, `leak-*`, `timeout-*` and `oom-*` file below the
+directory with its name and base64 content. A workflow with this job shall also
+declare the schedule `17 3 * * 4`, on which only this job runs.
+
 ## Traceability matrix
 
 The rows name the tests and the criteria below.
@@ -534,6 +565,7 @@ The rows name the tests and the criteria below.
 | AR-33 | [Tests and criteria](#ar-33-verification) |
 | AR-34 | [Tests and criteria](#ar-34-verification) |
 | AR-35 | [Tests and criteria](#ar-35-verification) |
+| AR-36 | [Tests and criteria](#ar-36-verification) |
 
 ### AR-1 verification
 
@@ -759,6 +791,11 @@ The rows name the tests and the criteria below.
   constant axes reach the job as literal variables, with literal BUILD_TYPE,
   CC and CXX, and a matrix in which moving its constant axes would change the
   cells, or whose entries are identical, keeps every axis.
+
+- `test_fuzz_run.py`:
+  `test_every_other_job_keeps_to_the_first_schedule` and
+  `test_without_a_long_run_the_conditions_are_unchanged`;
+  the schedule a job tests depends on the long fuzz job.
 
 ### AR-11 verification
 
@@ -1063,3 +1100,37 @@ The remotes are local repositories.
 - `test_ci_defaults.py`:
   `test_online_is_weekly_without_a_row` and
   `test_an_online_row_without_a_schedule_replaces_the_weekly_default`.
+
+### AR-36 verification
+
+- `test_fuzz_run.py`:
+  `test_the_long_run_is_left_out_unless_its_group_is_named`,
+  `test_the_long_run_is_not_registered`,
+  `test_an_own_fuzz_group_keeps_its_selection_and_job` and
+  `test_an_own_fuzz_group_is_part_of_a_plain_check`;
+  registration and selection, and a repository's own name.
+- `test_fuzz_run.py`:
+  `test_the_tree_gets_the_budget_and_the_root_each_time`,
+  `test_a_budget_must_be_a_positive_integer`,
+  `test_the_corpus_root_resolves_as_the_tidy_cache_does` and
+  `test_the_long_run_refuses_what_it_cannot_build`.
+- `test_fuzz_run.py`:
+  `test_the_gate_runs_in_its_own_tree_and_forgets_an_unset_root` and
+  `test_the_gate_fails_on_a_crash_or_without_a_fuzzer`;
+  the gate builds and runs a real project.
+- `test_cmake.py`:
+  `test_a_long_fuzz_run_writes_its_corpus_root_and_reads_it_again`,
+  `test_a_long_fuzz_run_without_a_corpus_root_stays_in_the_build_tree`,
+  `test_without_a_budget_the_fuzz_test_keeps_its_run_count`,
+  `test_a_crash_in_a_long_fuzz_run_leaves_its_input_under_the_corpus_root` and
+  `test_malformed_long_fuzz_variables_are_refused`;
+  real projects give each command and limit, carry a corpus and leave seeds
+  unwritten.
+- `test_fuzz_run.py`:
+  `test_the_rendered_job_carries_and_reports_the_corpus`,
+  `test_the_long_run_is_scheduled_whatever_its_row_says`,
+  `test_every_other_job_keeps_to_the_first_schedule`,
+  `test_a_long_run_alone_declares_both_schedules` and
+  `test_the_report_step_prints_each_failing_input`;
+  the job's steps, keys and conditions, and the report script under `sh` and
+  `bash`.

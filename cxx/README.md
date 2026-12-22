@@ -57,7 +57,7 @@ retain their explicit versions and `find_package` compatibility checks.
 | `house_cxx_version_definitions(<target> <package> <scope>)` | Publish PACKAGE_CMAKE_VERSION_MAJOR/MINOR/PATCH from the project in the requested scope |
 | `house_cxx_declare_tests_option(<prefix>)` | Tests default on only for a top-level host project |
 | `house_cxx_declare_install_option(<prefix> [AVAILABLE ON/OFF])` | Install defaults on for a top-level available package; family code owns mode restrictions |
-| `house_cxx_declare_fuzzers_option(<prefix>)` | Fuzzing requires tests, runs before compiled targets and instruments libraries as well as entry points |
+| `house_cxx_declare_fuzzers_option(<prefix>)` | Fuzzing requires tests, runs before compiled targets and instruments libraries as well as entry points; checks the long run's cache variables |
 | `house_cxx_declare_enum_option(<prefix> NAME ... DEFAULT ... VALUES ... [DOC ...])` | Cache enum with explicit validation, including empty and spaced values |
 | `house_cxx_context(<root> <revision> <version>)` | Select one House context per build; see [Build context](#build-context-and-dependencies) |
 | `house_cxx_dependency(<name> REPOSITORY <url> REVISION <id>)` | Declare a FetchContent dependency at a full commit ID; the first declaration in the build wins |
@@ -189,7 +189,7 @@ Duplicate names, unmarked/unclosed fences and missing/stale harnesses fail.
 
 A fuzzer built with `house_cxx_add_fuzzer` also registers the CTest test
 `<name>_bounded_run`, labelled `fuzz`, so the `build` gate of the fuzz tree runs it.
-The test executes the fuzzer for a fixed number of runs over a seed corpus:
+There the test executes the fuzzer for a fixed number of runs over a seed corpus:
 
 ```cmake
 house_cxx_add_fuzzer(parser_fuzz PACKAGE sample SOURCE fuzz.cpp
@@ -206,8 +206,19 @@ house_cxx_add_fuzzer(parser_fuzz PACKAGE sample SOURCE fuzz.cpp
   the committed seeds are only read. A fixed `-seed` keeps the run reproducible, and
   `-artifact_prefix` keeps crash files in the build tree. Each flag is described in
   the [libFuzzer options](https://llvm.org/docs/LibFuzzer.html#options).
-- A crash, sanitizer report or non-zero exit fails the test. Long exploratory runs
-  are a scheduled workflow job and are not part of the check.
+- A crash, sanitizer report or non-zero exit fails the test.
+
+`python3 dev.py gate fuzz` runs the same fuzzers for a time budget, which is not
+part of `check`; see the [long fuzz run](../README.md#long-fuzz-run). It sets two
+cache variables in a tree of its own:
+
+- `HOUSE_CXX_FUZZ_SECONDS`, a positive integer. When set, the test uses
+  `-max_total_time=<s>` in place of `-runs` and `-seed=0` in place of `-seed=1`,
+  so that libFuzzer chooses and prints a seed, and has a CTest `TIMEOUT` of the
+  budget plus 300 s.
+- `HOUSE_CXX_FUZZ_CORPUS_ROOT`, an absolute directory or empty. With a budget,
+  a set root makes `<root>/<name>` the work directory, so new inputs and crash
+  files stay there.
 
 `python3 dev.py gate consumer [--tree <name>]` configures and builds producers in
 a temporary directory, with `<prefix>_ENABLE_TESTS=OFF` when the root

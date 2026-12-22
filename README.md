@@ -38,10 +38,12 @@ submodule initialisation command.
 | `consumer` | `house.gates.consumer` | Isolated install, prefix relocation and indexed find_package consumer builds per installable package mode, and the host programs a package names in `consumer_executables` |
 | `api-docs` | `house.gates.api_docs` | Public input directories and Doxygen warning checks |
 | `platform-freshness` | `house.gates.freshness` | The platform and C++ dependency pins against the latest release of each |
+| `fuzz` | `house.gates.fuzz` | Every fuzzer for a long time budget, over a carried corpus |
 
 An unknown gate or an empty requested group exits with status 2.
 
-`check` selects registered groups other than `online`; `--all` adds that group.
+`check` selects registered groups other than `online` and `fuzz`; `--all` adds
+`online`. The `fuzz` group runs only when `--group` or `gate` names it.
 `--group` accepts repeated options or comma-separated names. `--ci` fails a
 skipped gate unless `ci.skip` records its reason. An unavailable input or tool
 still fails, even when a skip allowance exists. Exit 0 means the selected gates
@@ -53,8 +55,8 @@ could not establish a verdict. Faults take precedence over unavailable checks.
 `house.toml` declares a platform path, languages, packages, group extensions,
 local gate modules, tree profiles, sync inputs, CI obligations and optional
 family references. An unknown key or malformed declaration exits with status 2.
-House runs C++ formatting, lint and builds, and Python lint. For Markdown, it
-checks document links and suppression counts. The `synced-files` gate compares
+House runs C++ formatting, lint, builds and fuzzing, and Python lint. For
+Markdown, it checks document links and suppression counts. The `synced-files` gate compares
 the committed workflow with output generated from applicable groups and declared
 CI requirements. The [C++ CMake API](cxx/README.md) supplies strict targets and
 package exports; `python3 dev.py gate consumer` checks that consumers can use
@@ -123,7 +125,9 @@ The module exports the public `Gate` or `TreeProfile` interface. A repository
 can declare its own gates and trees using the same syntax. Package options are
 `path`, optional `budget`, `modes`, `consumer_executables` and `consumer_cases`.
 The [C++ API](cxx/README.md) specifies the consumer options. `[groups]` names
-additional gate lists. `[sync]` selects `files`, structured `overlay` data and
+additional gate lists; a repository's own `fuzz` list, or a gate of its own
+named `fuzz`, takes the place of House's [long fuzz run](#long-fuzz-run).
+`[sync]` selects `files`, structured `overlay` data and
 explicit scalar `replace` lists. `[ci]` selects `container`, `container_user`,
 `skip`, `require` and `axes`; see [generated CI](#generated-ci). `[context]`
 registers `config_directories`; see [context](#agent-conveniences). `[house]`
@@ -345,7 +349,7 @@ or `None` for repository-wide gates. A tuple applies when any owner is declared.
 Existing extensions that omit it are repository-wide. An undeclared provider
 shows `n/a: <provider> not declared` in `check --list` and `N/A` in results;
 it needs no CI skip allowance. Declared gates still fail CI when skipped without
-an allowance or when required tools cannot run. `Runner.applicable_gates()`
+an allowance or when required tools cannot run. `Runner.obligations()`
 provides the obligation set for CI rendering and coverage.
 
 ## Agent conveniences
@@ -518,6 +522,29 @@ warning annotation. A repository that cannot be read or has no release, a
 missing gitlink or a call whose repository or commit ID is not literal returns
 exit 2. Run it with `python3 dev.py gate platform-freshness`; it needs the
 network.
+
+### Long fuzz run
+
+A C++ repository whose root `CMakeLists.txt` calls
+`house_cxx_declare_fuzzers_option` registers the `fuzz` gate.
+`python3 dev.py gate fuzz` builds the fuzz tree in `build-fuzz-long` and runs
+each fuzzer for 600 s, or for the positive integer `--seconds` gives. Set
+`HOUSE_FUZZ_CORPUS` to a directory to keep each fuzzer's inputs in
+`<directory>/<name>` between runs; `~` expands, and a relative path starts at
+the checkout root. Unset or empty, the inputs stay in the build tree. A tree
+declared as `fuzz-long` is refused.
+
+The generated `check_fuzz` job runs on the schedule and on dispatch. A
+`[[ci.require]]` row for `fuzz` supplies its matrix, container options and
+preparation. The job restores the corpus with `actions/cache/restore`, and on
+`main` saves it with `actions/cache/save`, also after a failure. GitHub removes
+a cache entry that is
+[not accessed for seven days](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching),
+so a workflow with this job has a second weekly schedule, on which
+[only this job runs](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule).
+When the job fails, it prints each `crash-*`, `leak-*`, `timeout-*` and `oom-*`
+file in the corpus with its base64 content. The saved corpus holds the failing
+input, so later runs fail on it until the defect is fixed.
 
 ### Matrices, containers and preparation
 

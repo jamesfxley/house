@@ -6,7 +6,7 @@ import traceback
 from dataclasses import dataclass
 
 from house.api import Gate, Repo, Result
-from house.config import GROUPS
+from house.config import GROUPS, long_fuzz_group
 from house.core import CannotRunError
 from house.gates.lint import Lint
 
@@ -126,9 +126,13 @@ class Runner:
         names = [gate.name for gate in self.gates]
         if len(set(names)) != len(names):
             raise CannotRunError("duplicate registered gate name")
+        # A repository's own `fuzz` group keeps its place among its own groups.
+        built_in = tuple(
+            name for name in GROUPS if name != "fuzz" or long_fuzz_group(repo.config)
+        )
         self.groups = (
-            *GROUPS,
-            *(name for name in repo.config["groups"] if name not in GROUPS),
+            *built_in,
+            *(name for name in repo.config["groups"] if name not in built_in),
         )
         if any(gate.group not in self.groups for gate in self.gates):
             raise CannotRunError("registered gate has an undeclared group")
@@ -141,10 +145,13 @@ class Runner:
         return found
 
     def select(self, groups=(), *, all_groups=False):
+        left_out = {"online"}
+        if long_fuzz_group(self.repo.config):
+            left_out.add("fuzz")
         selected = (
             list(groups)
             if groups
-            else [name for name in self.groups if name != "online"]
+            else [name for name in self.groups if name not in left_out]
         )
         if all_groups and "online" not in selected:
             selected.append("online")
@@ -171,12 +178,18 @@ class Runner:
             raise CannotRunError(f"no gates registered for selected groups: {selected}")
         return found
 
-    def applicable_gates(self, groups=(), *, all_groups=False):
+    def applicable_gates(self, groups=()):
         """Exclude undeclared providers; unavailable declared gates still count."""
         return tuple(
             gate
-            for gate in self.select(groups, all_groups=all_groups)
+            for gate in self.select(groups)
             if provider_reason(self.repo, gate) is None
+        )
+
+    def obligations(self):
+        """Return every applicable gate, including those `check --all` leaves out."""
+        return tuple(
+            gate for gate in self.gates if provider_reason(self.repo, gate) is None
         )
 
     def run(self, groups=(), *, all_groups=False, ci=False):

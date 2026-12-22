@@ -103,6 +103,8 @@ applies to unavoidable suppressions.
 Cache the corpus between CI runs. Starting empty every night rediscovers shallow
 states and never reaches the deep ones, which is where the bugs are. Fuzzing runs
 with a short budget on push and a long budget on the schedule (`EN-05.4`).
+House's [long fuzz run](../../README.md#long-fuzz-run) provides the scheduled
+budget and carries the corpus.
 
 ## Test-tree literals
 

@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -884,3 +885,98 @@ def test_with_fuzzers_off_no_corpus_is_needed_and_no_run_is_registered(project):
     project.configure(FUZZ_BODY.format(options=""))
     listing = project.command("ctest", "--test-dir", str(project.build), "-N")
     assert "parser_fuzz_bounded_run" not in listing
+
+
+BRANCHING = (
+    "static volatile int sink; "
+    "if (size > 0 && data[0] == 'a') { sink = 1; "
+    "if (size > 1 && data[1] == 'b') { sink = 2; } } (void)sink;"
+)
+
+
+def long_fuzz_project(project, seconds, root="", trap=BRANCHING):
+    fuzz_project(project, trap=trap)
+    project.configure(
+        FUZZ_BODY.format(options=""),
+        f"-DHOUSE_CXX_FUZZ_SECONDS={seconds}",
+        f"-DHOUSE_CXX_FUZZ_CORPUS_ROOT={root}",
+    )
+
+
+def fuzz_test_record(project):
+    listing = project.command(
+        "ctest", "--test-dir", str(project.build), "--show-only=json-v1",
+    )
+    (test,) = json.loads(listing)["tests"]
+    properties = {item["name"]: item["value"] for item in test["properties"]}
+    return test["command"], properties
+
+
+def test_a_long_fuzz_run_writes_its_corpus_root_and_reads_it_again(project):
+    root = project.root / "carried corpus"
+    long_fuzz_project(project, 1, root)
+    command, properties = fuzz_test_record(project)
+    work = root / "parser_fuzz"
+    assert command[1:] == [
+        str(work),
+        str(project.root / "corpus/parser_fuzz"),
+        "-max_total_time=1",
+        "-seed=0",
+        f"-artifact_prefix={work}/",
+    ]
+    assert properties["TIMEOUT"] == 301
+    first = run_fuzz_test(project)
+    assert "Done " in first
+    carried = list(work.iterdir())
+    assert carried
+    assert f"files found in {work}" in run_fuzz_test(project)
+    seeds = list((project.root / "corpus/parser_fuzz").iterdir())
+    assert [path.name for path in seeds] == ["seed"]
+
+
+def test_a_long_fuzz_run_without_a_corpus_root_stays_in_the_build_tree(project):
+    long_fuzz_project(project, 2)
+    command, properties = fuzz_test_record(project)
+    assert Path(command[1]) == project.build / "parser_fuzz_corpus"
+    assert "-max_total_time=2" in command
+    assert properties["TIMEOUT"] == 302
+
+
+def test_without_a_budget_the_fuzz_test_keeps_its_run_count(project):
+    fuzz_project(project)
+    project.configure(
+        FUZZ_BODY.format(options=""),
+        f"-DHOUSE_CXX_FUZZ_CORPUS_ROOT={project.root / 'unused'}",
+    )
+    command, properties = fuzz_test_record(project)
+    assert Path(command[1]) == project.build / "parser_fuzz_corpus"
+    assert command[3:5] == ["-runs=100000", "-seed=1"]
+    assert "TIMEOUT" not in properties
+    assert not (project.root / "unused").exists()
+
+
+def test_a_crash_in_a_long_fuzz_run_leaves_its_input_under_the_corpus_root(project):
+    root = project.root / "carried"
+    long_fuzz_project(
+        project, 2, root,
+        trap="if (size > 0 && data[0] == 'X') { __builtin_trap(); }",
+    )
+    run_fuzz_test(project, expected="parser_fuzz_bounded_run")
+    (crash,) = (root / "parser_fuzz").glob("crash-*")
+    assert crash.read_bytes().startswith(b"X")
+
+
+@pytest.mark.parametrize(
+    ("argument", "expected"),
+    [
+        ("-DHOUSE_CXX_FUZZ_SECONDS=0", "must be a positive integer, not '0'"),
+        ("-DHOUSE_CXX_FUZZ_SECONDS=ten", "must be a positive integer, not 'ten'"),
+        ("-DHOUSE_CXX_FUZZ_CORPUS_ROOT=carried", "must be an absolute path"),
+    ],
+)
+def test_malformed_long_fuzz_variables_are_refused(project, argument, expected):
+    project.configure(
+        "house_cxx_declare_tests_option(S)\nhouse_cxx_declare_fuzzers_option(S)\n",
+        argument,
+        expected=expected,
+    )
