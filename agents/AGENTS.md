@@ -51,7 +51,8 @@ an independent review.
 
 Load the engineering guide for every language, and the applicable language,
 testing and build guides when entering that area. A language without a guide
-still follows the engineering standard and its repository's strict tooling.
+still follows the engineering standard, its own chapters in the pinned standard
+where it has them, and its repository's strict tooling.
 
 ## When to stop and ask
 

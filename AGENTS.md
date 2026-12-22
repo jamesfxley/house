@@ -15,6 +15,7 @@ fail. Report results; review checks conventions that need judgement.
 |---|---|
 | Shared working agreements | `agents/AGENTS.md` |
 | Engineering rules, any language | `guides/engineering-standard/SKILL.md` |
+| Python | `standard/README.md`, `PY-` chapters |
 | C/C++ | `guides/cxx-standard/SKILL.md` |
 | C++ tests | `guides/cxx-testing/SKILL.md` |
 | CMake, toolchains and installed packages | `guides/cxx-build-and-toolchain/SKILL.md` |

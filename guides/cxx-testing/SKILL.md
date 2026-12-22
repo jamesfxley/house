@@ -21,6 +21,7 @@ src/testing/                    <- fakes, shipped, not test-only
 tests/<module>/
 ├── CMakeLists.txt              -> <project>_<module>_tests
 └── <subject>_test.cpp
+tests/core/                     <- the umbrella header's test (`CXX-13.5`)
 ```
 
 `src/` holds no test code, so an install rule, a footprint measurement or a lint

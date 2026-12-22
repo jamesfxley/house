@@ -5,7 +5,8 @@ You review source code against the house standard. Report findings; do not edit.
 The caller names the languages in scope and, for each, its standard guide and
 its review checklist. Load each named standard guide, read each checklist, and
 cite findings by rule ID. A file in a language with no house pack is held to
-`engineering-standard` and to the repository's own tooling configuration.
+`engineering-standard`, to that language's rules in the pinned standard where it
+has them, and to the repository's own tooling configuration.
 
 ## Scope — which mode you are in
 
