@@ -68,10 +68,14 @@ def configure_only(repo, tree):
     return failure or Result.ok(tree.name + " configured")
 
 
-def build_tree(repo, tree):
+def compile_tree(repo, tree):
+    """Configure and clean-build `tree`, retaining build.log.
+
+    Return the tree's environment and a failed result, or None in its place.
+    """
     env, failure = configure_tree(repo, tree)
     if failure:
-        return failure
+        return env, failure
     directory = tree.directory(repo)
     built = run(["cmake", "--build", str(directory), "--clean-first"], repo.root, env)
     text = diagnostic(built)
@@ -81,7 +85,15 @@ def build_tree(repo, tree):
         encoding="utf-8",
     )
     if not clean or warning(text):
-        return Result.fail(Finding(directory / "build.log", 0, "EN-01.3", text))
+        return env, Result.fail(Finding(directory / "build.log", 0, "EN-01.3", text))
+    return env, None
+
+
+def build_tree(repo, tree):
+    env, failure = compile_tree(repo, tree)
+    if failure:
+        return failure
+    directory = tree.directory(repo)
     required_tests = any(
         "test" in package.get("modes", {}).get(tree.name, "build-test")
         for package in repo.packages.values()

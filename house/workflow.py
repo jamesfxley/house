@@ -5,8 +5,10 @@ import importlib
 import json
 import shlex
 
+from house.config import long_fuzz_group
 from house.core import CannotRunError, read
 from house.gates.lint import selections
+from house.trees import SANITIZERS, sanitize_prefix
 
 CHECKOUT = "actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8"
 WORKFLOW = ".github/workflows/ci.yml"
@@ -24,6 +26,14 @@ TIDY_CACHE = "~/.cache/house-tidy"
 # Only these events use the result cache, and only pushes, which run on main
 # alone, save it. Scheduled and dispatched runs analyse every file.
 CACHED_EVENTS = "github.event_name == 'push' || github.event_name == 'pull_request'"
+
+
+# Two weekly schedules. GitHub evicts a cache entry unused for seven days, which
+# one weekly run can exceed, so a long fuzz job also runs on the second.
+WEEKLY_CRON = "17 3 * * 1"
+CORPUS_CRON = "17 3 * * 4"
+# Inside the checkout, so that a job container sees the path the runner does.
+FUZZ_CACHE = ".house/fuzz-corpus"
 
 
 def container(repo):
@@ -163,6 +173,95 @@ def lint_selection(repo, matrix):
     return kept
 
 
+def default_requirement(repo, group):
+    """Return the requirement used when no row names `group` (AR-34, AR-35)."""
+    if group == "online":
+        return {"schedule": "weekly"}
+    if "cxx" not in repo.config["house"]["languages"]:
+        return {}
+    sanitized = sanitize_prefix(repo)
+    if group == "build":
+        # The sanitize tree is always Debug, so these two cells cover every run.
+        if sanitized:
+            cells = [
+                {"build_type": "Debug", "sanitize": "address"},
+                {"build_type": "Release", "sanitize": "thread"},
+            ]
+            return {"matrix": {"include": cells}}
+        return {"matrix": {"build_type": ["Debug", "Release"]}}
+    if group == "lint":
+        cells = []
+        for name in selections(repo):
+            cell = {"lint_tree": name}
+            if name == "sanitize" and sanitized:
+                cells.extend({**cell, "sanitize": value} for value in SANITIZERS)
+                continue
+            # Header coverage reads every compile database, the sanitize tree's
+            # included.
+            if name == "all" and sanitized:
+                cell["sanitize"] = "address"
+            cells.append(cell)
+        return {
+            "matrix": {"include": cells},
+            "prepare": ["python3 dev.py build --configure-only"],
+        }
+    return {}
+
+
+def add_fuzz_steps(steps):
+    """Carry the long run's corpus around the check, the last of `steps` (AR-36)."""
+    prefix = "house-fuzz-" + RUNNER + "-${{ strategy.job-index || 0 }}-"
+    key = prefix + "${{ github.run_id }}-${{ github.run_attempt }}"
+    corpus = {"HOUSE_FUZZ_CORPUS": FUZZ_CACHE}
+    command = "python3 dev.py fuzz-corpus "
+    before = [
+        {
+            "name": "Restore fuzz corpus",
+            "uses": RESTORE,
+            "with": {"path": FUZZ_CACHE, "key": key, "restore-keys": prefix},
+        },
+        {
+            "name": "Verify fuzz corpus",
+            "id": "verified",
+            "env": {
+                **corpus,
+                "CORPUS_PREFIX": prefix,
+                "GH_TOKEN": "${{ github.token }}",
+            },
+            "run": command + 'verify "$CORPUS_PREFIX"',
+        },
+    ]
+    # Saved after a failure too: the corpus then holds the failing input.
+    verified = (
+        "!cancelled() && steps.verified.outcome == 'success' "
+        "&& github.ref == 'refs/heads/main'"
+    )
+    after = [
+        {
+            "name": "Record fuzz corpus",
+            "id": "recorded",
+            "if": "${{ " + verified + " }}",
+            "env": corpus,
+            "run": command + "record",
+        },
+        {
+            "name": "Save fuzz corpus",
+            "if": "${{ !cancelled() && steps.recorded.outcome == 'success' }}",
+            "uses": SAVE,
+            "with": {"path": FUZZ_CACHE, "key": key},
+        },
+        {
+            "name": "Print failing fuzz inputs",
+            "if": "${{ failure() && steps.verified.outcome == 'success' }}",
+            "env": corpus,
+            "run": command + "failures",
+        },
+    ]
+    steps[-1]["env"] = corpus
+    steps[-1:-1] = before
+    steps.extend(after)
+
+
 def test_files(repo):
     return any(
         path.parts[0] in {"test", "tests"}
@@ -226,24 +325,45 @@ def tidy_cache(group):
     return [resolve, restore], save, variable
 
 
-def events_condition(weekly, cached):
-    """Return the job's `if`, or nothing for a job that runs on every event."""
+def events_condition(weekly, cached, *, two_crons=False):
+    """Return the job's `if`, or nothing for a job that runs on every event.
+
+    With a second schedule, every job but the long fuzz run keeps to the first.
+    """
+    first = f"github.event.schedule == '{WEEKLY_CRON}'"
     if weekly:
+        scheduled = first if two_crons else "github.event_name == 'schedule'"
         return {
             "if": (
-                "${{ github.event_name == 'schedule' || "
+                "${{ " + scheduled + " || "
                 "github.event_name == 'workflow_dispatch' || "
                 "github.event_name == 'repository_dispatch' }}"
             ),
         }
     if cached:
         # C++ lint also runs on the schedule, without the result cache.
+        if two_crons:
+            return {"if": "${{ github.event_name != 'schedule' || " + first + " }}"}
         return {}
     return {"if": "${{ github.event_name != 'schedule' }}"}
 
 
-def job(repo, group, requirement, image):
-    weekly = requirement.get("schedule") == "weekly"
+def add_matrix(repo, value, group, matrix):
+    """Give the job its strategy and the environment its matrix axes set."""
+    if group == "lint":
+        matrix = lint_selection(repo, matrix)
+    matrix, constants = constant_axes(matrix)
+    if matrix:
+        value["strategy"] = {"fail-fast": False, "matrix": matrix}
+    if matrix or constants:
+        value["env"] = matrix_environment(repo, matrix, constants)
+
+
+def job(repo, group, requirement, image, long_fuzz):
+    """Render one group's job; `long_fuzz` says whether the workflow has one."""
+    fuzzing = long_fuzz and group == "fuzz"
+    # The long run is scheduled whatever its row says.
+    weekly = fuzzing or requirement.get("schedule") == "weekly"
     cached = caches_tidy(repo, group) and not weekly
     restored, save, variable = tidy_cache(group)
     has_tests = (
@@ -304,7 +424,7 @@ def job(repo, group, requirement, image):
             "uses": RESTORE,
             "with": {"path": APT_PATHS, "key": key},
         },
-        {"name": "Prepare declared tools", "run": install},
+        {"name": "Prepare declared tools", "run": install, "timeout-minutes": 20},
         {
             "name": "Save apt packages",
             "if": "${{ " + missed + " }}",
@@ -321,6 +441,8 @@ def job(repo, group, requirement, image):
     if cached:
         steps[-1]["env"] = variable
         steps.append(save)
+    if fuzzing:
+        add_fuzz_steps(steps)
     if has_tests:
         steps.append(
             {
@@ -330,7 +452,7 @@ def job(repo, group, requirement, image):
         )
     value = {
         "runs-on": RUNNER,
-        **events_condition(weekly, cached),
+        **events_condition(weekly, cached, two_crons=long_fuzz and not fuzzing),
         "concurrency": {
             "group": (
                 "${{ github.workflow }}-" + group
@@ -342,19 +464,15 @@ def job(repo, group, requirement, image):
         },
         "steps": steps,
     }
-    matrix = requirement.get("matrix", {})
-    if group == "lint":
-        matrix = lint_selection(repo, matrix)
-    matrix, constants = constant_axes(matrix)
-    if matrix:
-        value["strategy"] = {"fail-fast": False, "matrix": matrix}
-    if matrix or constants:
-        value["env"] = matrix_environment(repo, matrix, constants)
+    add_matrix(repo, value, group, requirement.get("matrix", {}))
     if group == "online":
         value["permissions"] = {
             "contents": "read", "issues": "read", "pull-requests": "read",
         }
         value.setdefault("env", {}).update({"GH_TOKEN": "${{ github.token }}"})
+    if fuzzing:
+        # Listing the repository's cache entries needs `actions`.
+        value["permissions"] = {"contents": "read", "actions": "read"}
     job_container(repo, value, requirement, image)
     return value
 
@@ -378,7 +496,7 @@ def job_container(repo, value, requirement, image):
 def model(repo):
     # Delayed import avoids coupling the registry to the serializer's imports.
     engine = importlib.import_module("house.cli").runner(repo)
-    gates = engine.applicable_gates(all_groups=True)
+    gates = engine.obligations()
     registered = {gate.name for gate in engine.gates}
     for group, members in repo.config["groups"].items():
         if set(members) - registered:
@@ -397,6 +515,9 @@ def model(repo):
             "CI requires a group with no applicable obligations: "
             + ", ".join(sorted(set(requirements) - set(groups))),
         )
+    for group in groups:
+        requirements.setdefault(group, default_requirement(repo, group))
+    long_fuzz = "fuzz" in groups and long_fuzz_group(repo.config)
     image = container(repo)
     events = {
         "push": {"branches": ["main"]},
@@ -407,13 +528,17 @@ def model(repo):
     if any(
         item.get("schedule") == "weekly" for item in requirements.values()
     ) or any(caches_tidy(repo, group) for group in groups):
-        events["schedule"] = [{"cron": "17 3 * * 1"}]
+        events["schedule"] = [{"cron": WEEKLY_CRON}]
+    if long_fuzz:
+        events["schedule"] = [{"cron": WEEKLY_CRON}, {"cron": CORPUS_CRON}]
     return {
         "name": "Checks",
         "on": events,
         "permissions": {"contents": "read"},
         "jobs": {
-            "check_" + group: job(repo, group, requirements.get(group, {}), image)
+            "check_" + group: job(
+                repo, group, requirements[group], image, long_fuzz,
+            )
             for group in groups
         },
     }

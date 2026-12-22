@@ -62,6 +62,13 @@ locations, and lists root-to-leaf instructions with overrides. Normative guides
 and rule chapters remain in the active checkout.
 
 CI renders applicable group metadata and declared matrices without parsing YAML.
+A group that no requirement names takes a default, derived for C++ from the same
+tree names lint selection uses. The long fuzz run is a gate in a group that
+`check` does not select; it builds the fuzz tree's arguments in a tree of its
+own and passes its budget and corpus root to the CMake API as cache variables
+(AR-36). The freshness gate reads release tags with `git ls-remote` and reads
+the root `CMakeLists.txt` with a lexer for CMake's argument forms, without
+running CMake (AR-35).
 The synced-files check compares exact bytes. Registry creation is delayed until
 rendering so individual gate imports do not initialise the registry recursively.
 Tool preparation reads version references from the pinned manifest and keeps

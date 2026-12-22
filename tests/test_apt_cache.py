@@ -18,6 +18,7 @@ from house.workflow import RESTORE, SAVE, model
 from tests.conftest import ROOT
 
 PINNED = "@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
+BOUNDED = ["timeout", "--kill-after=30", "300", "apt-get"]
 
 
 @pytest.fixture
@@ -38,6 +39,7 @@ def apt(monkeypatch):
     exit status and output for it, taken in order.
     """
     calls = Calls()
+    monkeypatch.setattr(toolchain.time, "sleep", calls.pauses.append)
     monkeypatch.setattr(toolchain, "inspect", lambda *_: (None, "missing"))
     monkeypatch.setattr(toolchain.sys, "platform", "linux")
     monkeypatch.setattr(toolchain.shutil, "which", lambda _: "apt-get")
@@ -56,6 +58,7 @@ class Calls(list):
     def __init__(self):
         super().__init__()
         self.results = []
+        self.pauses = []
 
 
 def job_steps(repo, group="standards"):
@@ -149,9 +152,9 @@ def test_opaque_preparation_selects_every_tool(repo):
 def test_install_without_a_cache_directory_keeps_the_apt_commands(cross, apt):
     toolchain.install(cross, system=True)
     assert apt == [
-        ["apt-get", "update"],
+        [*BOUNDED, "update"],
         [
-            "apt-get",
+            *BOUNDED,
             "install",
             "--yes",
             "--no-install-recommends",
@@ -170,9 +173,9 @@ def test_install_points_apt_at_the_cache_directory(cross, apt, tmp_path):
         "-o",
         f"Dir::State::lists={tmp_path / 'apt' / 'lists'}",
     ]
-    assert apt[0] == ["apt-get", *options, "update"]
-    assert apt[1][: len(options) + 4] == [
-        "apt-get",
+    assert apt[0] == [*BOUNDED, *options, "update"]
+    assert apt[1][: len(BOUNDED) + len(options) + 3] == [
+        *BOUNDED,
         *options,
         "install",
         "--yes",
@@ -220,10 +223,10 @@ def test_failed_install_from_cached_lists_updates_and_retries(
 
 
 def test_a_failing_retry_still_fails_preparation(cross, apt, tmp_path):
-    apt.results = [(100, ""), (0, ""), (100, "")]
-    with pytest.raises(CannotRunError, match="tool preparation failed"):
+    apt.results = [(100, ""), (0, ""), (100, ""), (100, "")]
+    with pytest.raises(CannotRunError, match="tool preparation failed: apt-get"):
         toolchain.install(cross, system=True, cache=cached(tmp_path))
-    assert len(apt) == 3
+    assert len(apt) == 4
 
 
 def test_a_warning_from_cached_lists_fails_without_an_update(
@@ -375,3 +378,78 @@ def test_install_passes_the_group_and_an_absolute_expanded_cache(
     toolchain_command(compiling, namespace("install", group="lint"))
     assert seen["cache"] is None
     assert seen["cross"] is True
+
+
+@pytest.mark.parametrize(
+    "case",
+    [(0, [], None), (0, [], "apt"), (1000, ["sudo"], None), (1000, ["sudo"], "apt")],
+)
+def test_each_apt_command_runs_under_timeout_inside_sudo(
+    cross, apt, tmp_path, monkeypatch, case,
+):
+    user, prefix, cache = case
+    monkeypatch.setattr(toolchain.os, "geteuid", lambda: user, raising=False)
+    toolchain.install(cross, system=True, cache=cache and tmp_path / cache)
+    assert [argv[-1] == "update" for argv in apt] == [True, False]
+    for argv in apt:
+        assert argv[: len(prefix) + len(BOUNDED)] == [*prefix, *BOUNDED]
+        assert ("-o" in argv) == bool(cache)
+
+
+@pytest.mark.parametrize("status", [100, 124, 137])
+def test_a_failed_command_is_run_once_more_after_a_pause(cross, apt, status):
+    apt.results = [(status, "")]
+    toolchain.install(cross, system=True)
+    assert [argv[-1] == "update" for argv in apt] == [True, True, False]
+    assert apt.pauses == [10]
+
+
+def test_two_failures_fail_preparation(cross, apt):
+    apt.results = [(100, ""), (100, "")]
+    with pytest.raises(CannotRunError, match=r"^tool preparation failed: apt-get$"):
+        toolchain.install(cross, system=True)
+    assert len(apt) == 2
+    assert apt.pauses == [10]
+
+
+@pytest.mark.parametrize("status", [0, 1])
+def test_a_warning_fails_at_once(cross, apt, status):
+    apt.results = [(status, "warning: x")]
+    with pytest.raises(CannotRunError, match=r"^tool preparation failed: apt-get$"):
+        toolchain.install(cross, system=True)
+    assert len(apt) == 1
+    assert apt.pauses == []
+
+
+def test_pip_leaves_retrying_to_house(repo, write, monkeypatch):
+    shutil.copyfile(ROOT / "toolchains.toml", repo.root / "toolchains.toml")
+    write("config/ruff.toml", 'required-version = "==0.16.4"\n')
+    calls, pauses = [], []
+    results = [1, 0]
+
+    def run(argv, _root):
+        calls.append(argv)
+        return SimpleNamespace(returncode=results.pop(0), stdout="", stderr="")
+
+    monkeypatch.setattr(toolchain, "run", run)
+    monkeypatch.setattr(toolchain.time, "sleep", pauses.append)
+    monkeypatch.setattr(toolchain, "inspect", lambda *_: (None, "missing"))
+    monkeypatch.setattr(toolchain.venv.EnvBuilder, "create", lambda *_: None)
+    toolchain.install(repo)
+    assert len(calls) == 2
+    assert calls[0] == calls[1]
+    assert calls[0][calls[0].index("--retries") + 1] == "0"
+    assert pauses == [10]
+
+
+def test_only_tool_preparation_has_a_step_timeout(repo):
+    repo.config["house"]["languages"] = ["python", "cxx"]
+    jobs = model(repo)["jobs"]
+    for job in jobs.values():
+        assert "timeout-minutes" not in job
+        timed = {
+            step.get("name"): step["timeout-minutes"]
+            for step in job["steps"]
+            if "timeout-minutes" in step
+        }
+        assert timed == {"Prepare declared tools": 20}

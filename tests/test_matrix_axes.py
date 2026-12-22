@@ -61,6 +61,8 @@ def test_an_unsafe_axis_value_is_refused(repo, monkeypatch, value):
         ("[ci.axes]\nprofile=3\n", "expected a nonempty string"),
         ("[ci.axes]\nprofile='CMAKE_BUILD_TYPE'\n", "is set by House"),
         ("[ci.axes]\nprofile='CMAKE_PREFIX_PATH'\n", "is set by House"),
+        ("[ci.axes]\nprofile='HOUSE_CXX_FUZZ_SECONDS'\n", "is set by House"),
+        ("[ci.axes]\nprofile='HOUSE_CXX_FUZZ_CORPUS_ROOT'\n", "is set by House"),
         ("[ci.axes]\nprofile='SAMPLE_ENABLE_TESTS'\n", "is set by House"),
         ("[ci.axes]\nprofile='SAMPLE_ENABLE_FUZZERS'\n", "is set by House"),
         ("[ci.axes]\nprofile='V'\nother='V'\n", "already set by axis profile"),

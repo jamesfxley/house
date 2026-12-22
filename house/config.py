@@ -13,7 +13,16 @@ from house.api import CONFIG_NAME
 from house.core import CannotRunError, read
 from house.providers import SUPPORTED
 
-GROUPS = ("standards", "format", "lint", "build", "consumer", "docs", "online")
+GROUPS = (
+    "standards",
+    "format",
+    "lint",
+    "build",
+    "consumer",
+    "docs",
+    "online",
+    "fuzz",
+)
 IDENTIFIER = re.compile(r"[a-z][a-z0-9_-]*")
 URL_TAIL = r"[A-Za-z0-9._~:/@+%=?&#-]+"
 URL = re.compile(
@@ -21,6 +30,14 @@ URL = re.compile(
     r"|[A-Za-z0-9][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9.-]*:" + URL_TAIL,
 )
 MODULE = r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*"
+
+
+def long_fuzz_group(config):
+    """Report whether `fuzz` is House's long-run group (AR-36).
+
+    A repository that declares its own `[groups] fuzz` keeps that group.
+    """
+    return "fuzz" not in config["groups"]
 
 
 def problem(label, message):
@@ -401,6 +418,8 @@ HOUSE_VARIABLES = {
     "CMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY",
     "CMAKE_INSTALL_PREFIX",
     "CMAKE_PREFIX_PATH",
+    "HOUSE_CXX_FUZZ_CORPUS_ROOT",
+    "HOUSE_CXX_FUZZ_SECONDS",
 }
 RESERVED_AXES = {"build_type", "compiler"}
 

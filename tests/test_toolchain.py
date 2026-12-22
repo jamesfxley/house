@@ -178,6 +178,8 @@ def test_python_install_is_private_and_pinned(declared, monkeypatch):
             "pip",
             "install",
             "--no-cache-dir",
+            "--retries",
+            "0",
             "ruff==0.16.4",
             "pytest==9.1.1",
         ],

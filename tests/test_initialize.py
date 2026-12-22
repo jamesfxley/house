@@ -478,3 +478,18 @@ def test_family_sync_defaults_remain_referred_unless_languages_add_files(
         assert config["sync"]["files"] == sorted([*inherited, "dev.py"])
     checked = launch(destination, "check", "--ci")
     assert checked.returncode == 0, checked.stdout + checked.stderr
+
+
+@pytest.mark.usefixtures("author")
+def test_a_cxx_family_renders_the_default_cells_and_matches_them(
+    repo, platform_source,
+):
+    destination = repo.root / "cxx family"
+    result = initialize(repo, destination, "family", ["cxx"], source=platform_source)
+    assert result.status == 0
+    workflow = (destination / ".github/workflows/ci.yml").read_text()
+    assert '"build_type":\n' in workflow
+    assert "python3 dev.py build --configure-only" in workflow
+    checked = launch(destination, "gate", "synced-files")
+    assert checked.returncode == 0, checked.stdout + checked.stderr
+    assert "synced-files [standards/repository/default]: PASS" in checked.stdout

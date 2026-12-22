@@ -81,7 +81,11 @@ constant axis is a list axis with one value in a matrix without `include`, or a
 key that every entry of an `include`-only matrix sets alike, unless moving those
 keys would leave an entry empty in a matrix of more than one entry. A matrix
 with `include` beside list axes has no constant axis. A job whose matrix keeps
-no axis shall render without a strategy.
+no axis shall render without a strategy. A group that no `ci.require` row
+names shall take the default requirement AR-34 or AR-35 gives it. Where the
+workflow holds the long fuzz job of AR-36, every other job that runs on a
+schedule shall run on the first schedule only; without that job, event
+conditions shall not depend on which schedule started the run.
 
 **AR-11** — Tool preparation uses the pinned manifest, reuses compatible tools,
 keeps Python packages in an ignored private environment without pip's user cache,
@@ -251,6 +255,15 @@ fails. A warning in tool output shall still fail preparation. With
 `toolchain` field selects unless the group has an applicable gate other than
 `api-docs`, `commits`, `deviations`, `doc-links`, `format`, `spdx` and
 `synced-files`; a group with `prepare` commands shall select every tool.
+Each `apt-get` command shall run as
+`timeout --kill-after=30 300 apt-get ...`, under `sudo` where `sudo` is used, so
+that the limit can stop apt. An `apt-get` or pip command that exits non-zero
+without a warning shall be run once more after 10 s and then fail preparation;
+one that warns shall fail at once. An install from cached lists that fails shall
+go to `update` and install without first being repeated. pip shall run with
+`--retries 0`, because its own retries print warnings. The rendered step that
+prepares tools shall set `timeout-minutes: 20`, and no other step or job shall
+set one.
 
 **AR-28** — When HOUSE_TIDY_CACHE names a directory, C++ lint shall skip a unit
 or header whose key records a clean result. A relative directory is taken from
@@ -455,6 +468,77 @@ hold no SDK, device or board artefact. `init` shall write `.gitattributes`
 through the same function before it adds the pin, and `.gitignore` after it, so
 that no pattern refuses the pin's path.
 
+**AR-34** — Where the languages include `cxx` and no `ci.require` row names
+`build`, its job shall have, when `house_cxx_enable_sanitizers` is declared,
+`include` cells of `Debug` with `address` and `Release` with `thread`, and
+otherwise the build types `Debug` and `Release`. Where no row names `lint`, its
+job shall have one cell for each lint gate of the repository: `all`, with
+`sanitize = "address"` when sanitizers are declared; each declared tree; `fuzz`
+if declared; and `sanitize` with `address` and with `thread` if declared. It
+shall also run `python3 dev.py build --configure-only` as preparation. A row for
+the group, with or without a matrix, shall replace the default whole. A
+repository without the `cxx` language shall have neither default.
+
+**AR-35** — A repository with `house.repository`, a platform other than `.` and
+no `family` key shall register the gate `platform-freshness` in the `online`
+group. The gate shall compare the platform gitlink with the releases of
+`house.repository`, and the revision of each `house_cxx_dependency` call in the
+root `CMakeLists.txt` with the releases of that call's repository. A release is
+an annotated `vX.Y.Z` tag, listed by `git ls-remote --tags` with terminal
+prompts off; versions compare as integers. A call is read as CMake reads it:
+arguments may be quoted, in any order and over several lines, and a commented
+call is no call. A pin at the latest release shall pass. A pin behind it, or at
+a commit no release names, shall pass with a line for that pin and, under
+`GITHUB_ACTIONS=true`, a `::warning title=platform-freshness::` line starting at
+the first column. A remote that cannot be read or has no release, a missing
+gitlink and a call whose repository or full commit ID is not literal shall be
+unavailable, naming the URL or the dependency, without hiding the verdicts on
+the other pins. Where no `ci.require` row names `online`, its job shall run
+weekly.
+
+**AR-36** — Where the languages include `cxx` and the root `CMakeLists.txt`
+declares `house_cxx_declare_fuzzers_option`, House shall register the gate
+`fuzz` in the `fuzz` group, unless the repository declares a gate or a group of
+that name. A group so declared shall behave as any other group. A gate so
+declared shall take the place of House's, and in the `fuzz` group shall be run by
+the job and selection described here. `check` and `check --all` shall
+leave the `fuzz` group out. The gate shall configure the fuzz tree's arguments
+in `build-fuzz-long`, build it clean and run only the tests labelled `fuzz`,
+failing when there is none. It shall always pass `HOUSE_CXX_FUZZ_SECONDS`, 600
+unless `--seconds` gives another positive integer, and
+`HOUSE_CXX_FUZZ_CORPUS_ROOT`, taken from `HOUSE_FUZZ_CORPUS`, where `~` expands
+and a relative directory starts at the checkout root, and empty when that
+variable is unset or empty. With a budget, the test of each
+`house_cxx_add_fuzzer` shall use `-max_total_time`, `-seed=0`, `-timeout=60`, so
+that libFuzzer writes a hanging input before CTest stops the test, the work
+directory `<root>/<name>`, or the build tree's without a root, and a CTest
+`TIMEOUT` of the budget plus 300 s. Without a budget it shall use `-runs` and
+`-seed=1`.
+
+The generated job `check_fuzz` shall run on schedule and dispatch events only,
+whatever its row says about `schedule`, and take its matrix, container options
+and preparation from that row. It shall set `HOUSE_FUZZ_CORPUS` to
+`.house/fuzz-corpus` and, in order:
+
+- restore that directory with `actions/cache/restore`;
+- run `fuzz-corpus verify`, which shall pass if the directory holds exactly the
+  files, by path and size, that its `corpus.json` lists. Otherwise it shall ask
+  GitHub's cache list, with the permission `actions: read`, for an entry on
+  `refs/heads/main` with the key prefix. It shall pass if there is none, and be
+  unavailable if there is one or the list cannot be read, because the restore
+  action reports a failed restore as a miss;
+- run the check;
+- unless the run was cancelled, only on `refs/heads/main`, only after `verify`
+  passed, and also when the check failed, run `fuzz-corpus record`, which shall
+  write `corpus.json`, and then save the directory with `actions/cache/save`;
+- after a failure, if `verify` passed, run `fuzz-corpus failures`, which shall
+  print each `crash-*`, `leak-*`, `timeout-*` and `oom-*` file with its path and
+  base64 content.
+
+The key shall be `house-fuzz-<runner image>-<job index>-<run ID>-<run attempt>`,
+restored by the prefix that ends after the job index. A workflow with this job
+shall also declare the schedule `17 3 * * 4`, on which only this job runs.
+
 ## Traceability matrix
 
 The rows name the tests and the criteria below.
@@ -486,7 +570,7 @@ The rows name the tests and the criteria below.
 | AR-24 | `test_configure_only_merges_databases_without_build_evidence` and `test_configure_only_replaces_earlier_build_evidence` check the merged database, absent build outputs, incomplete evidence and a passing lint. |
 | AR-25 | `test_cmake_context.py` configures real projects: the first context wins and records the properties, with the bare commit as `HOUSE_CXX_REVISION` for clean, dirty and unversioned roots; compatible older pins reuse it; a different major or 0.x minor, a newer request, a malformed version and empty arguments fail naming both pins; overrides report clean, dirty and unversioned state, including a dirty root at the pinned commit; a selected root that is not the loaded House module, or a second copy loaded beside it, fails naming both directories; before `project()` the source directory names the caller; dependencies declare once, whatever the name's case, with a later pin reported, accept 40- and 64-digit IDs, refuse malformed IDs, missing or extra arguments and CMake before 3.16, report and populate a source override, and fetch a repository that has a submodule without the submodule under each combination of includer minimum version (3.10, 3.24 and 3.30, which selects direct population) and CMP0097 setting; install propagation follows the option; the bootstrap prefers a parent context, then `infra`, then a fetch of the pinned commit rather than the repository head, without submodules, and refuses a pin newer than the parent. `test_bootstrap.py` checks the rendered pin, version and repository, the opt-in, `sync --check` and `synced-files` drift and tracking, stale pins and versions, the version read from the pinned commit and not the working tree, and the refusals of a missing pinned commit, unsafe platform, malformed version and repository; `test_cmake_context.py` also configures the bootstrap with a chosen root at, above and with a missing, malformed or misplaced version (checkout and fetch), and with a parent's root left unchecked; `test_cmake.py` checks that both modules define only, apart from one internal property. `test_cmake_context.py` also checks that `house_context.cmake` refuses to load alone, that a House copy inside another repository and a symlinked root are reported correctly, malformed context revisions, empty `house_cxx_make_available` and `house_cxx_propagate_install` calls, that propagation leaks no variables, that the bootstrap leaves none and cannot collide with a parent dependency named `house`, and the accepted and failing `pyproject.toml` forms, including CRLF and semicolons. `test_bootstrap.py` checks the refused repository URL forms. |
 | AR-26 | `test_toolchain.py` selects the three `arm-none-eabi` entries only with the opt-in, whatever the languages and profiles; names their package files and packages; refuses an entry with both or neither of `executable` and `file`, a `toolchain` entry with providers or profiles, a relative `file`, a `file` entry with a version or package and one without `apt`; reports present and missing cross entries by name from `doctor`; names missing file entries without `--system` and installs their packages with it; and refuses `toolchain run` of a file entry. `test_config.py` checks the default, the list form, the refusal in a family file and the unknown name. `test_workflow.py` renders the same workflow with and without the opt-in. |
-| AR-27 | `test_apt_cache.py` renders the pinned restore and save steps, the key of runner image, ISO week and package digest, run as a shell script to give a key with the week and an empty key for an empty digest, and the save condition that excludes an exact hit; checks that the digest follows the package list and pinned versions and is empty when nothing is missing; checks the `apt-get` arguments with and without the cache directory, the skipped `update` for cached lists and the update and retry after a failed install; checks that a warning in the first install from cached lists fails at once, with no update and no second install, and that a warning still fails preparation; selects cross entries by the gates of a group, with a repository gate and `prepare` selecting them; and checks through `toolchain_command` that `--group` selects the packages and digest and that `--apt-cache` reaches install expanded and absolute. |
+| AR-27 | `test_apt_cache.py` renders the pinned restore and save steps, the key of runner image, ISO week and package digest, run as a shell script to give a key with the week and an empty key for an empty digest, and the save condition that excludes an exact hit; checks that the digest follows the package list and pinned versions and is empty when nothing is missing; checks the `apt-get` arguments with and without the cache directory, the skipped `update` for cached lists and the update and retry after a failed install; checks that a warning in the first install from cached lists fails at once, with no update and no second install, and that a warning still fails preparation; selects cross entries by the gates of a group, with a repository gate and `prepare` selecting them; and checks through `toolchain_command` that `--group` selects the packages and digest and that `--apt-cache` reaches install expanded and absolute; checks each `apt-get` argument list under `timeout`, with and without `sudo` and a cache directory; one further attempt after a pause for a failed command, including exit status 124; failure after two; one attempt for a warning with status 0 or 1; `--retries 0` and the further attempt for pip; and `timeout-minutes` on the preparation step alone. No test sleeps. |
 | AR-28 | `test_tidy_cache.py` reuses clean results from a flat store, keeps stale entries without hitting them, and misses on a changed dependency, `NOLINT` comment, marker for a file that appears, shadowing header, changed preprocessed output, new `.clang-tidy` above a dependency or changed one in a parent directory, response file, configuration, version, analyser binary, cache format, argument, profile environment or compile entry; checks the folded, dependency-free probe command on the pinned driver with its resource directory, analyser macro, `-v` and path as invoked, the target and driver mode inferred from compiler names, files found only by `__has_include`, marker unescaping, reported configuration files, the analyser's own option names and response files, and the tool identity, including libLLVM beside a resolved libclang-cpp; checks that the LLVM release the program-name rules follow is the one `config/.clang-version` pins; analyses without storing, naming each reason and count in one `uncached:` line, for configured extra arguments, a leading target or driver mode, an analyser response file or file system overlay, a Clang configuration file the probe reads, a bare compiler or one outside the driver's directory, an analyser in another directory, a missing driver, an unwritable directory, a key that is not UTF-8 and a command that cannot be preprocessed, while a trailing target and a relative compiler in the driver's directory stay cached; never records findings or a file edited during analysis; takes a relative directory from the checkout and expands `~`; and stays off when unset or empty. In `test_language_gates.py`, `test_tidy_cache_reuses_real_clean_results` hits on a second real run and misses after a `NOLINT` edit; `test_tidy_cache_key_follows_real_shadowing_and_has_include`, `test_tidy_cache_key_follows_a_file_reached_only_under_the_analyser` and `test_tidy_cache_probe_sees_what_clang_tidy_sees_for_a_gcc_named_entry` repeat key checks with the pinned Clang, the last for `g++` and `arm-none-eabi-g++` entries beside the driver; `test_tidy_cache_leaves_a_compiler_with_its_own_gcc_uncached` shows clang-tidy searching a GCC installation beside a linked `g++` that the cache then leaves uncached, and `test_tidy_cache_probe_searches_from_the_drivers_path_as_invoked` shows the probe finding the same installation and the analyser's resource directory through a linked driver. `test_tidy_cache_leaves_an_explicit_clang_configuration_uncached` and `test_tidy_cache_leaves_a_default_clang_configuration_uncached` show clang-tidy reporting `-Wshadow` from a `--config` file in the entry and from `clang++.cfg` beside a linked `clang++`, which the cache then leaves uncached, and `test_tidy_cache_leaves_an_analyser_file_system_overlay_uncached` shows the cache leaving a run with `--vfsoverlay` uncached with the pinned tools. `test_workflow.py` checks the step order, the pinned restore and save steps, the key script's runner, week, cell and commit, the event and exact-hit conditions, the variable on the check, the scheduled lint run, and the absence of the cache from weekly lint, Python lint and other jobs. |
 | AR-29 | `test_exclude.py` checks that `Repo.tracked` omits exactly the paths a directory, glob, root-level glob and `**` glob name, with and without positive patterns and beside the platform path, never restores a path through a pattern, and that the default is empty; refuses each malformed value, including a backslash, a separator character, a control character and surrounding whitespace, naming `house.exclude`, and a family file that sets it; shows each pathspec environment switch leaving the owned-path listing, with and without a positive pattern, unchanged; shows the spdx gate passing when only an excluded path is defective and failing without the exclusion; shows `synced-files` unaffected by an exclusion of a synced file; shows `.lintignore` and `exclude` narrowing the lintable sources together and an exclusion never switching off `.lintignore` or an optional input, an indexed optional input missing from the tree being unreadable, and an exclusion of a consumer directory leaving `consumer_sources` and `case_sources` unchanged; shows doc-links not reading an excluded Markdown file while a link into it resolves; checks the lines printed to standard error for `check --list` and a run, their absence without entries, the unchanged header at the start of `--list` standard output and the announcement before any gate output; and checks the deviations gate for a missing file, a missing row, an entry that appears in only one row, a row that names the entry outside its Scope cell, a fenced example table, a fence that only the same character at least as long closes, a whitespace-only register, a table without a `Check` header, a data row reading `Scope`, a register under an excluded path, no lowered ceiling written while a finding stands and a complete register, and its unchanged result with no entries. |
 
@@ -494,6 +578,9 @@ The rows name the tests and the criteria below.
 | AR-31 | `test_gtest_source.py` configures real projects against a stand-in GoogleTest that no download can produce: a matching `HOUSE_SOURCE` supplies the source, also when `FETCHCONTENT_SOURCE_DIR_GOOGLETEST` is given empty; a line naming another digest and a missing file stop configuration with the value and the expected line named; a relative value is refused; an explicit `FETCHCONTENT_SOURCE_DIR_GOOGLETEST` wins over a mismatching directory; an existing `GTest::gtest_main` target leaves the variable unread; and across reconfigures of one tree the cache entry stays empty, a broken file is refused and a changed directory is followed. |
 | AR-32 | [Tests and criteria](#ar-32-verification) |
 | AR-33 | [Tests and criteria](#ar-33-verification) |
+| AR-34 | [Tests and criteria](#ar-34-verification) |
+| AR-35 | [Tests and criteria](#ar-35-verification) |
+| AR-36 | [Tests and criteria](#ar-36-verification) |
 
 ### AR-1 verification
 
@@ -719,6 +806,11 @@ The rows name the tests and the criteria below.
   constant axes reach the job as literal variables, with literal BUILD_TYPE,
   CC and CXX, and a matrix in which moving its constant axes would change the
   cells, or whose entries are identical, keeps every axis.
+
+- `test_fuzz_run.py`:
+  `test_every_other_job_keeps_to_the_first_schedule` and
+  `test_without_a_long_run_the_conditions_are_unchanged`;
+  the schedule a job tests depends on the long fuzz job.
 
 ### AR-11 verification
 
@@ -979,3 +1071,89 @@ Each item is in `test_spdx.py`.
   `test_scaffold_under_autocrlf_true_has_lf_attributes`;
   a scaffold holds both rendered files, tracks no ignored file, and warns about
   no line ending.
+
+### AR-34 verification
+
+- `test_ci_defaults.py`:
+  `test_the_build_default_without_sanitizers_is_debug_and_release` and
+  `test_the_build_default_with_sanitizers_pairs_each_with_a_build_type`;
+  the build cells with and without the sanitizer declaration.
+- `test_ci_defaults.py`:
+  `test_the_lint_default_has_one_cell_for_each_lint_gate`;
+  each combination of declared, fuzz and sanitize trees gives its cells and
+  preparation command, and the cells pass the lint matrix check.
+- `test_ci_defaults.py`:
+  `test_a_row_replaces_the_default_whole` and
+  `test_python_only_jobs_take_no_default_cells`;
+  a row without a matrix leaves no cell or preparation, and Python jobs have
+  neither.
+- `test_initialize.py`:
+  `test_a_cxx_family_renders_the_default_cells_and_matches_them`;
+  a new C++ scaffold renders the cells and passes synced-files.
+
+### AR-35 verification
+
+The remotes are local repositories.
+
+- `test_freshness.py`:
+  `test_current_pins_pass_without_an_annotation`,
+  `test_a_pin_behind_passes_and_is_annotated_on_github` and
+  `test_a_lightweight_tag_is_no_release`;
+  current, behind and unreleased pins, integer version order and the warning
+  lines.
+- `test_freshness.py`:
+  `test_an_unread_pin_does_not_hide_the_others`,
+  `test_a_missing_gitlink_is_no_verdict`,
+  `test_a_file_at_the_platform_path_is_no_gitlink` and
+  `test_a_call_without_literals_is_no_verdict`;
+  each unavailable input names its URL or dependency.
+- `test_freshness.py`:
+  `test_calls_are_read_as_cmake_reads_them`,
+  `test_parentheses_inside_a_call_do_not_start_another`,
+  `test_a_dependency_named_platform_is_compared_by_its_own_revision`,
+  `test_ls_remote_never_prompts` and `test_arguments_are_refused`.
+- `test_freshness.py`:
+  `test_only_a_repository_that_owns_its_pins_registers_the_gate` and
+  `test_the_gate_gives_a_weekly_online_job`.
+- `test_ci_defaults.py`:
+  `test_online_is_weekly_without_a_row` and
+  `test_an_online_row_without_a_schedule_replaces_the_weekly_default`.
+
+### AR-36 verification
+
+- `test_fuzz_run.py`:
+  `test_the_long_run_is_left_out_unless_its_group_is_named`,
+  `test_the_long_run_is_not_registered`,
+  `test_an_own_fuzz_group_keeps_its_selection_and_job` and
+  `test_an_own_fuzz_group_is_part_of_a_plain_check`;
+  registration and selection, and a repository's own name.
+- `test_fuzz_run.py`:
+  `test_the_tree_gets_the_budget_and_the_root_each_time`,
+  `test_a_budget_must_be_a_positive_integer`,
+  `test_the_corpus_root_resolves_as_the_tidy_cache_does` and
+  `test_the_long_run_refuses_what_it_cannot_build`.
+- `test_fuzz_run.py`:
+  `test_the_gate_runs_in_its_own_tree_and_forgets_an_unset_root` and
+  `test_the_gate_fails_on_a_crash_or_without_a_fuzzer`;
+  the gate builds and runs a real project.
+- `test_cmake.py`:
+  `test_a_long_fuzz_run_writes_its_corpus_root_and_reads_it_again`,
+  `test_a_long_fuzz_run_without_a_corpus_root_stays_in_the_build_tree`,
+  `test_without_a_budget_the_fuzz_test_keeps_its_run_count`,
+  `test_a_crash_in_a_long_fuzz_run_leaves_its_input_under_the_corpus_root` and
+  `test_malformed_long_fuzz_variables_are_refused`;
+  real projects give each command and limit, carry a corpus and leave seeds
+  unwritten.
+- `test_fuzz_run.py`:
+  `test_the_rendered_job_carries_and_reports_the_corpus`,
+  `test_a_corpus_is_verified_before_the_run`,
+  `test_a_damaged_corpus_is_not_whole`,
+  `test_an_unreadable_cache_list_is_no_verdict`,
+  `test_a_job_without_its_environment_is_no_verdict`,
+  `test_the_cache_list_is_read_over_https`,
+  `test_the_long_run_is_scheduled_whatever_its_row_says`,
+  `test_every_other_job_keeps_to_the_first_schedule`,
+  `test_a_long_run_alone_declares_both_schedules` and
+  `test_the_failing_inputs_are_printed`;
+  the job's steps, keys and conditions, and each `fuzz-corpus` action against a
+  local cache list.

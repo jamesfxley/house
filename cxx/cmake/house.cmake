@@ -921,7 +921,7 @@ function(house_cxx_add_fuzzer HOUSE_CXX_ARG_NAME)
             "another with CORPUS")
     endif()
     if(NOT DEFINED HOUSE_CXX_FZ_RUNS)
-        set(HOUSE_CXX_FZ_RUNS 1000)
+        set(HOUSE_CXX_FZ_RUNS 100000)
     endif()
     if(NOT HOUSE_CXX_FZ_RUNS MATCHES "^[1-9][0-9]*$")
         message(FATAL_ERROR
@@ -952,16 +952,34 @@ function(house_cxx_add_fuzzer HOUSE_CXX_ARG_NAME)
     set_target_properties(${HOUSE_CXX_ARG_NAME} PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY ${HOUSE_CXX_FZ_OUTPUT_DIR})
 
-    # Bounded run (libFuzzer -runs, -seed, -artifact_prefix): the first corpus
-    # directory receives new inputs, so a build-tree directory goes first and
-    # the committed seeds are only read.
+    # Bounded run (libFuzzer -runs or -max_total_time, -seed, -artifact_prefix):
+    # the first corpus directory receives new inputs, so a work directory goes
+    # first and the committed seeds are only read.
     set(HOUSE_CXX_FZ_WORK ${CMAKE_CURRENT_BINARY_DIR}/${HOUSE_CXX_ARG_NAME}_corpus)
+    set(HOUSE_CXX_FZ_BUDGET -runs=${HOUSE_CXX_FZ_RUNS} -seed=1)
+    if(NOT "${HOUSE_CXX_FUZZ_SECONDS}" STREQUAL "")
+        # -seed=0 has libFuzzer choose and print a seed, so that scheduled runs
+        # do not repeat one path. -timeout is libFuzzer's limit for one input; its
+        # default outlasts the CTest limit below, which would lose the input.
+        set(HOUSE_CXX_FZ_BUDGET
+            -max_total_time=${HOUSE_CXX_FUZZ_SECONDS} -seed=0 -timeout=60)
+        if(NOT "${HOUSE_CXX_FUZZ_CORPUS_ROOT}" STREQUAL "")
+            set(HOUSE_CXX_FZ_WORK
+                "${HOUSE_CXX_FUZZ_CORPUS_ROOT}/${HOUSE_CXX_ARG_NAME}")
+        endif()
+    endif()
     file(MAKE_DIRECTORY "${HOUSE_CXX_FZ_WORK}")
     add_test(NAME ${HOUSE_CXX_ARG_NAME}_bounded_run
         COMMAND ${HOUSE_CXX_ARG_NAME} "${HOUSE_CXX_FZ_WORK}" "${HOUSE_CXX_FZ_CORPUS}"
-            -runs=${HOUSE_CXX_FZ_RUNS} -seed=1
-            -artifact_prefix=${HOUSE_CXX_FZ_WORK}/)
+            ${HOUSE_CXX_FZ_BUDGET}
+            "-artifact_prefix=${HOUSE_CXX_FZ_WORK}/")
     set_tests_properties(${HOUSE_CXX_ARG_NAME}_bounded_run PROPERTIES LABELS fuzz)
+    if(NOT "${HOUSE_CXX_FUZZ_SECONDS}" STREQUAL "")
+        # CTest stops a test after 1500 s unless it has its own limit.
+        math(EXPR HOUSE_CXX_FZ_TIMEOUT "${HOUSE_CXX_FUZZ_SECONDS} + 300")
+        set_tests_properties(${HOUSE_CXX_ARG_NAME}_bounded_run PROPERTIES
+            TIMEOUT ${HOUSE_CXX_FZ_TIMEOUT})
+    endif()
 endfunction()
 
 function(house_cxx_version_definitions HOUSE_CXX_ARG_TARGET
@@ -1014,6 +1032,17 @@ macro(house_cxx_declare_fuzzers_option HOUSE_CXX_ARG_PREFIX)
     _house_cxx_no_extra_arguments("house_cxx_declare_fuzzers_option" ${ARGN})
     option(${HOUSE_CXX_ARG_PREFIX}_ENABLE_FUZZERS
            "Build the libFuzzer targets (Clang only)" OFF)
+    # The long run's time budget per fuzzer and corpus root; `dev.py gate fuzz`
+    # sets both.
+    if(NOT "${HOUSE_CXX_FUZZ_SECONDS}" MATCHES "^([1-9][0-9]*)?$")
+        message(FATAL_ERROR "HOUSE_CXX_FUZZ_SECONDS must be a positive "
+            "integer, not '${HOUSE_CXX_FUZZ_SECONDS}'")
+    endif()
+    if(NOT "${HOUSE_CXX_FUZZ_CORPUS_ROOT}" STREQUAL ""
+            AND NOT IS_ABSOLUTE "${HOUSE_CXX_FUZZ_CORPUS_ROOT}")
+        message(FATAL_ERROR "HOUSE_CXX_FUZZ_CORPUS_ROOT must be an absolute "
+            "path, not '${HOUSE_CXX_FUZZ_CORPUS_ROOT}'")
+    endif()
     if(${HOUSE_CXX_ARG_PREFIX}_ENABLE_FUZZERS AND
        NOT ${HOUSE_CXX_ARG_PREFIX}_ENABLE_TESTS)
         message(FATAL_ERROR

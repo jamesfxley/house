@@ -37,10 +37,13 @@ submodule initialisation command.
 | `build-warnings` | `house.gates.build_warnings` | Complete build evidence and owned-source warning backstop |
 | `consumer` | `house.gates.consumer` | Isolated install, prefix relocation and indexed find_package consumer builds per installable package mode, and the host programs a package names in `consumer_executables` |
 | `api-docs` | `house.gates.api_docs` | Public input directories and Doxygen warning checks |
+| `platform-freshness` | `house.gates.freshness` | The platform and C++ dependency pins against the latest release of each |
+| `fuzz` | `house.gates.fuzz` | Every fuzzer for a long time budget, over a carried corpus |
 
 An unknown gate or an empty requested group exits with status 2.
 
-`check` selects registered groups other than `online`; `--all` adds that group.
+`check` selects registered groups other than `online` and `fuzz`; `--all` adds
+`online`. The `fuzz` group runs only when `--group` or `gate` names it.
 `--group` accepts repeated options or comma-separated names. `--ci` fails a
 skipped gate unless `ci.skip` records its reason. An unavailable input or tool
 still fails, even when a skip allowance exists. Exit 0 means the selected gates
@@ -52,15 +55,15 @@ could not establish a verdict. Faults take precedence over unavailable checks.
 `house.toml` declares a platform path, languages, packages, group extensions,
 local gate modules, tree profiles, sync inputs, CI obligations and optional
 family references. An unknown key or malformed declaration exits with status 2.
-House runs C++ formatting, lint and builds, and Python lint. For Markdown, it
-checks document links and suppression counts. The `synced-files` gate compares
-the committed workflow with output generated from applicable groups and declared
-CI requirements. The [C++ CMake API](cxx/README.md) supplies strict targets and
-package exports; `python3 dev.py gate consumer` checks that consumers can use
-the installed packages. A package may add `consumer_executables`, the host
-consumer programs that gate also runs, and `consumer_cases`, installed-consumer
-variants that must run or must be refused with a stated message; see the [C++
-API](cxx/README.md).
+House runs C++ formatting, lint, builds and fuzzing, and Python lint. For
+Markdown, it checks document links and suppression counts. The `synced-files`
+gate compares the committed workflow with output generated from applicable
+groups and declared CI requirements. The [C++ CMake API](cxx/README.md) supplies
+strict targets and package exports; `python3 dev.py gate consumer` checks that
+consumers can use the installed packages. A package may add
+`consumer_executables`, the host consumer programs that gate also runs, and
+`consumer_cases`, installed-consumer variants that must run or must be refused
+with a stated message; see the [C++ API](cxx/README.md).
 
 A local gate module exports `GATE`, with the declared name and group, and
 implements `applies(repo)` and `run(repo, argv)`. It imports public types from
@@ -122,7 +125,9 @@ The module exports the public `Gate` or `TreeProfile` interface. A repository
 can declare its own gates and trees using the same syntax. Package options are
 `path`, optional `budget`, `modes`, `consumer_executables` and `consumer_cases`.
 The [C++ API](cxx/README.md) specifies the consumer options. `[groups]` names
-additional gate lists. `[sync]` selects `files`, structured `overlay` data and
+additional gate lists; a repository's own `fuzz` list, or a gate of its own
+named `fuzz`, takes the place of House's [long fuzz run](#long-fuzz-run).
+`[sync]` selects `files`, structured `overlay` data and
 explicit scalar `replace` lists. `[ci]` selects `container`, `container_user`,
 `skip`, `require` and `axes`; see [generated CI](#generated-ci). `[context]`
 registers `config_directories`; see [context](#agent-conveniences). `[house]`
@@ -344,7 +349,7 @@ or `None` for repository-wide gates. A tuple applies when any owner is declared.
 Existing extensions that omit it are repository-wide. An undeclared provider
 shows `n/a: <provider> not declared` in `check --list` and `N/A` in results;
 it needs no CI skip allowance. Declared gates still fail CI when skipped without
-an allowance or when required tools cannot run. `Runner.applicable_gates()`
+an allowance or when required tools cannot run. `Runner.obligations()`
 provides the obligation set for CI rendering and coverage.
 
 ## Agent conveniences
@@ -416,17 +421,21 @@ APT installation on Linux. It never installs native packages on Windows.
 `--apt-cache DIR` keeps apt's downloaded archives in `DIR/archives` and its
 package lists in `DIR/lists`: archives already there are not fetched again, and
 when `DIR/lists` holds lists `apt-get update` is skipped, then run after all if
-the install fails. With `--apt-cache`, `apt-get update` writes the cache's
-lists, not `/var/lib/apt/lists`; a `prepare` command or gate that runs apt
-itself must run its own `apt-get update`. `--group GROUP` selects the tools for
-one CI group: an opted-in cross toolchain is left out when the group has no gate
-that may compile a tree, that is, no gate beyond `api-docs`, `commits`, `deviations`,
-`doc-links`, `format`, `spdx` and `synced-files`. `toolchain packages` prints the
-top-level apt packages that `install --system` would install, not every archive
-apt fetches for them, or with `--hash` their SHA-256, empty when none is
-missing. A generated job with `prepare` commands passes no `--group`.
-Neither command installs `uvx` or edits PATH. `doctor --hooks` limits inspection
-to installed Git hooks when language prerequisites are not available.
+the install fails. Each `apt-get` command runs under `timeout --kill-after=30
+300`, inside `sudo`. An `apt-get` or pip command that exits non-zero without a
+warning is run once more after 10 s; a warning fails at once. pip runs with
+`--retries 0`, because its own retries warn. With `--apt-cache`, `apt-get
+update` writes the cache's lists, not `/var/lib/apt/lists`; a `prepare` command
+or gate that runs apt itself must run its own `apt-get update`. `--group GROUP`
+selects the tools for one CI group: an opted-in cross toolchain is left out when
+the group has no gate that may compile a tree, that is, no gate beyond
+`api-docs`, `commits`, `deviations`, `doc-links`, `format`, `spdx` and
+`synced-files`. `toolchain packages` prints the top-level apt packages that
+`install --system` would install, not every archive apt fetches for them, or
+with `--hash` their SHA-256, empty when none is missing. A generated job with
+`prepare` commands passes no `--group`. Neither command installs `uvx` or edits
+PATH. `doctor --hooks` limits inspection to installed Git hooks when language
+prerequisites are not available.
 
 From a clean committed platform checkout, create an empty sibling checkout:
 
@@ -473,7 +482,8 @@ Include `.github/workflows/ci.yml` in `sync.files`. Each applicable group gets a
 job; undeclared providers contribute none, while declared unavailable gates keep
 their obligations. `[ci].require` adds matrices and `schedule = "weekly"`.
 Weekly jobs run on schedule or dispatch; other groups run on pushes to `main`,
-pull requests and dispatches. A push to another branch or a tag runs no checks;
+pull requests and dispatches. A group that no row names takes a
+[default](#default-requirements). A push to another branch or a tag runs no checks;
 a branch's pull request does. Checkout uses an immutable action pin, recursive
 submodules and full history. Preparation installs declared tools for the job's
 group; before it, the job restores `~/.cache/house-apt` with
@@ -482,8 +492,78 @@ the apt packages to install, and after it saves that directory with
 `actions/cache/save` on a miss. A job that fetches packages does so once per
 runner label, cache scope and ISO week; concurrent first runs each fetch. An
 entry is restored only during its ISO week, so a stale entry stops being used
-within a week. Owned Python tests also run in the standards job with warnings
-as errors.
+within a week. The preparation step stops after 20 minutes. Owned Python tests
+also run in the standards job with warnings as errors.
+
+### Default requirements
+
+A row for a group, even one without a matrix, replaces the group's whole
+default.
+
+| Group | Default |
+|---|---|
+| `build`, with the `cxx` language | `Debug` with `sanitize = "address"` and `Release` with `sanitize = "thread"`; without `house_cxx_enable_sanitizers`, the build types `Debug` and `Release` |
+| `lint`, with the `cxx` language | One cell for each lint gate, and the preparation command `python3 dev.py build --configure-only` |
+| `online` | `schedule = "weekly"` |
+
+The `lint` cells are `all`, with `sanitize = "address"` when sanitizers are
+declared, each declared tree, `fuzz` if declared, and `sanitize` with each
+sanitizer if declared.
+
+### Pin freshness
+
+A repository with `house.repository`, a platform other than `.` and no `family`
+key registers `platform-freshness`; a family watches the pins of its members.
+The gate compares the platform gitlink, and each literal `house_cxx_dependency`
+revision in the root `CMakeLists.txt`, with the latest release of its
+repository. A release is an annotated `vX.Y.Z` tag. A pin behind the release, or
+at a commit no release names, passes with a line for it, and on GitHub with a
+warning annotation. A repository that cannot be read or has no release, a
+missing gitlink or a call whose repository or commit ID is not literal returns
+exit 2. Run it with `python3 dev.py gate platform-freshness`; it needs the
+network.
+
+### Long fuzz run
+
+A C++ repository whose root `CMakeLists.txt` calls
+`house_cxx_declare_fuzzers_option` registers the `fuzz` gate.
+`python3 dev.py gate fuzz` builds the fuzz tree in `build-fuzz-long` and runs
+each fuzzer for 600 s, or for the positive integer `--seconds` gives. Set
+`HOUSE_FUZZ_CORPUS` to a directory to keep each fuzzer's inputs in
+`<directory>/<name>` between runs; `~` expands, and a relative path starts at
+the checkout root. Unset or empty, the inputs stay in the build tree. A tree
+declared as `fuzz-long` is refused.
+
+The generated `check_fuzz` job runs on the schedule and on dispatch. A
+`[[ci.require]]` row for `fuzz` supplies its matrix, container options and
+preparation. The job restores the corpus with `actions/cache/restore`, and on
+`main` saves it with `actions/cache/save`, also after a failure. The corpus
+lists its own files in `corpus.json`. If a saved corpus exists but was not
+restored whole, the job fails before the check and saves nothing. Run it again.
+If it fails the same way, act within a few days, because GitHub also removes
+entries that no run reads:
+
+- If the job's image or runner changed, the new one may lack or gain `zstd`, and
+  then it cannot read the saved entries. Restore that tool's earlier state. To
+  keep the new image instead, delete the entries with the key prefix that the
+  message names; a new corpus then starts from the seeds.
+- Otherwise the newest entry is damaged. Delete that one entry with the prefix,
+  and run the job again: it then restores the entry before it. Only when no
+  entry is left does a new corpus start from the seeds.
+
+The job uses `python3 dev.py fuzz-corpus verify PREFIX`, `record` and `failures`
+for this, and `verify` reads GitHub's cache list with the permission
+`actions: read`.
+
+GitHub removes a cache entry that is
+[not accessed for seven days](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching),
+so a workflow with this job has a second weekly schedule, on which
+[only this job runs](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule).
+When the job fails, it prints each `crash-*`, `leak-*`, `timeout-*` and `oom-*`
+file in the corpus with its base64 content. The saved corpus holds the failing
+input, so later runs fail on it until the defect is fixed.
+
+### Matrices, containers and preparation
 
 A C++ lint job, unless weekly, also runs uncached on the weekly schedule. On
 pushes and pull requests it restores clean clang-tidy results with
@@ -550,23 +630,23 @@ Each `[ci.axes]` key names a lowercase axis in a `[[ci.require]]` matrix,
 excluding `build_type` and `compiler`. Its value names a CMake variable that no
 other axis names and that House does not set itself. House reserves
 `CMAKE_BUILD_TYPE`, the compiler, install and prefix variables,
-`<PREFIX>_ENABLE_TESTS` and `<PREFIX>_ENABLE_FUZZERS`. The environment
-variable's value may use letters, digits and `_.+-`. An invalid declaration
-makes `house.toml` malformed (exit 2). A literal `ci.container` selects the job
-image. The value `"devcontainer"` reads the explicit image from the strict JSON
-file. Build-only devcontainers need an image selection before rendering.
-`ci.container_user` selects the user (or user:group) for every job container; it
-is appended as `--user VALUE` after per-group options and has no effect when no
-job image is selected. A `[[ci.require]]` entry's single-line
-`container_options` string is copied into that group's job only; it requires
-`ci.container`, and `--network` and `--entrypoint`, which GitHub does not
-support, cause an error. House never runs the options locally. A `prepare` array
-of single-line commands renders, in order, as named steps after tool preparation
-in that group's job; House never runs them locally either, and `synced-files`
-refuses an edited or removed step. Checkout disables persisted credentials. Main
-runs and matrix legs use distinct concurrency groups. The committed workflow
-must equal the generated output; `synced-files` reports edits with the
-regeneration command. Review checks the declared obligations.
+`<PREFIX>_ENABLE_TESTS`, `<PREFIX>_ENABLE_FUZZERS` and the two `HOUSE_CXX_FUZZ_`
+variables. The environment variable's value may use letters, digits and `_.+-`.
+An invalid declaration makes `house.toml` malformed (exit 2). A literal
+`ci.container` selects the job image. The value `"devcontainer"` reads the
+explicit image from the strict JSON file. Build-only devcontainers need an image
+selection before rendering. `ci.container_user` selects the user (or user:group)
+for every job container; it is appended as `--user VALUE` after per-group
+options and has no effect when no job image is selected. A `[[ci.require]]`
+entry's single-line `container_options` string is copied into that group's job
+only; it requires `ci.container`, and `--network` and `--entrypoint`, which
+GitHub does not support, cause an error. House never runs the options locally. A
+`prepare` array of single-line commands renders, in order, as named steps after
+tool preparation in that group's job; House never runs them locally either, and
+`synced-files` refuses an edited or removed step. Checkout disables persisted
+credentials. Main runs and matrix legs use distinct concurrency groups. The
+committed workflow must equal the generated output; `synced-files` reports edits
+with the regeneration command. Review checks the declared obligations.
 
 The optional `.devcontainer/devcontainer.json` sync file uses the `devcontainer`
 overlay ID. Its base contains editor settings and extensions; repositories or
