@@ -959,9 +959,10 @@ function(house_cxx_add_fuzzer HOUSE_CXX_ARG_NAME)
     set(HOUSE_CXX_FZ_BUDGET -runs=${HOUSE_CXX_FZ_RUNS} -seed=1)
     if(NOT "${HOUSE_CXX_FUZZ_SECONDS}" STREQUAL "")
         # -seed=0 has libFuzzer choose and print a seed, so that scheduled runs
-        # do not repeat one path.
+        # do not repeat one path. -timeout is libFuzzer's limit for one input; its
+        # default outlasts the CTest limit below, which would lose the input.
         set(HOUSE_CXX_FZ_BUDGET
-            -max_total_time=${HOUSE_CXX_FUZZ_SECONDS} -seed=0)
+            -max_total_time=${HOUSE_CXX_FUZZ_SECONDS} -seed=0 -timeout=60)
         if(NOT "${HOUSE_CXX_FUZZ_CORPUS_ROOT}" STREQUAL "")
             set(HOUSE_CXX_FZ_WORK
                 "${HOUSE_CXX_FUZZ_CORPUS_ROOT}/${HOUSE_CXX_ARG_NAME}")

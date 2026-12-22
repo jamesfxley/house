@@ -135,6 +135,17 @@ def test_an_unread_pin_does_not_hide_the_others(
     assert f"untagged: no vX.Y.Z release tags at {library.url}" in lines
 
 
+def test_a_dependency_named_platform_is_compared_by_its_own_revision(
+    consumer, platform_remote, library,
+):
+    repo = consumer(platform_remote.release("v1.0.0"))
+    depend(repo, call("platform", library.url, library.release("v2.0.0")))
+    assert checked(repo, 0) == [
+        "platform: pinned at the current release v1.0.0",
+        "platform: pinned at the current release v2.0.0",
+    ]
+
+
 @pytest.mark.parametrize("present", [False, True])
 def test_a_missing_gitlink_is_no_verdict(repo, write, platform_remote, present):
     platform_remote.release("v1.0.0")

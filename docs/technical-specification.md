@@ -507,7 +507,8 @@ unless `--seconds` gives another positive integer, and
 `HOUSE_CXX_FUZZ_CORPUS_ROOT`, taken from `HOUSE_FUZZ_CORPUS`, where `~` expands
 and a relative directory starts at the checkout root, and empty when that
 variable is unset or empty. With a budget, the test of each
-`house_cxx_add_fuzzer` shall use `-max_total_time`, `-seed=0`, the work
+`house_cxx_add_fuzzer` shall use `-max_total_time`, `-seed=0`, `-timeout=60`, so
+that libFuzzer writes a hanging input before CTest stops the test, the work
 directory `<root>/<name>`, or the build tree's without a root, and a CTest
 `TIMEOUT` of the budget plus 300 s. Without a budget it shall use `-runs` and
 `-seed=1`.
@@ -1093,6 +1094,7 @@ The remotes are local repositories.
   each unavailable input names its URL or dependency.
 - `test_freshness.py`:
   `test_calls_are_read_as_cmake_reads_them`,
+  `test_a_dependency_named_platform_is_compared_by_its_own_revision`,
   `test_ls_remote_never_prompts` and `test_arguments_are_refused`.
 - `test_freshness.py`:
   `test_only_a_repository_that_owns_its_pins_registers_the_gate` and

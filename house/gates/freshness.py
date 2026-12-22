@@ -13,6 +13,8 @@ from house.tools import run
 RELEASE = re.compile(r"v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)")
 REVISION = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 CALL = "house_cxx_dependency"
+# The platform's revision, read from the index; no dependency name can select it.
+GITLINK = object()
 # CMake's lexical elements (cmake-language(7)). Order matters: a bracket comment
 # before a line comment, and both before an unquoted argument.
 TOKEN = re.compile(
@@ -126,8 +128,8 @@ def platform_pin(repo):
 
 
 def adoption(repo, name, url, revision):
-    """Return the verdict on one pin; the platform's revision is its gitlink."""
-    if name == "platform":
+    """Return the verdict on one pin."""
+    if revision is GITLINK:
         revision = platform_pin(repo)
     if url is None or revision is None:
         raise CannotRunError("REPOSITORY and a commit ID REVISION must be literals")
@@ -141,7 +143,7 @@ class Freshness(Always):
 
     def run(self, repo, argv):
         no_args(argv)
-        pins = [("platform", repo.config["house"]["repository"], None)]
+        pins = [("platform", repo.config["house"]["repository"], GITLINK)]
         pins += dependencies(optional(repo, "CMakeLists.txt"))
         lines = []
         unread = False

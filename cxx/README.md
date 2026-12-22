@@ -214,8 +214,9 @@ cache variables in a tree of its own:
 
 - `HOUSE_CXX_FUZZ_SECONDS`, a positive integer. When set, the test uses
   `-max_total_time=<s>` in place of `-runs` and `-seed=0` in place of `-seed=1`,
-  so that libFuzzer chooses and prints a seed, and has a CTest `TIMEOUT` of the
-  budget plus 300 s.
+  so that libFuzzer chooses and prints a seed. An input that runs for 60 s fails
+  the test (`-timeout=60`) and is kept as a `timeout-*` file. The CTest `TIMEOUT`
+  is the budget plus 300 s.
 - `HOUSE_CXX_FUZZ_CORPUS_ROOT`, an absolute directory or empty. With a budget,
   a set root makes `<root>/<name>` the work directory, so new inputs and crash
   files stay there.

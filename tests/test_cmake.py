@@ -922,6 +922,7 @@ def test_a_long_fuzz_run_writes_its_corpus_root_and_reads_it_again(project):
         str(project.root / "corpus/parser_fuzz"),
         "-max_total_time=1",
         "-seed=0",
+        "-timeout=60",
         f"-artifact_prefix={work}/",
     ]
     assert properties["TIMEOUT"] == 301

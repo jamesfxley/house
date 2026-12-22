@@ -56,9 +56,9 @@ could not establish a verdict. Faults take precedence over unavailable checks.
 local gate modules, tree profiles, sync inputs, CI obligations and optional
 family references. An unknown key or malformed declaration exits with status 2.
 House runs C++ formatting, lint, builds and fuzzing, and Python lint. For
-Markdown, it checks document links and suppression counts. The `synced-files` gate compares
-the committed workflow with output generated from applicable groups and declared
-CI requirements. The [C++ CMake API](cxx/README.md) supplies strict targets and
+Markdown, it checks document links and suppression counts. The `synced-files`
+gate compares the committed workflow with output generated from applicable
+groups and declared CI requirements. The [C++ CMake API](cxx/README.md) supplies strict targets and
 package exports; `python3 dev.py gate consumer` checks that consumers can use
 the installed packages. A package may add `consumer_executables`, the host
 consumer programs that gate also runs, and `consumer_cases`, installed-consumer
@@ -492,8 +492,7 @@ the apt packages to install, and after it saves that directory with
 runner label, cache scope and ISO week; concurrent first runs each fetch. An
 entry is restored only during its ISO week, so a stale entry stops being used
 within a week. The preparation step stops after 20 minutes. Owned Python tests
-also run in the standards job with warnings
-as errors.
+also run in the standards job with warnings as errors.
 
 ### Default requirements
 
