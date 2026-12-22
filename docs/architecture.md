@@ -73,16 +73,16 @@ tree names lint selection uses. The long fuzz run is a gate in a group that
 own and passes its budget and corpus root to the CMake API as cache variables
 (AR-36). The freshness gate reads release tags with `git ls-remote` and reads
 the root `CMakeLists.txt` with a lexer for CMake's argument forms, without
-running CMake (AR-35).
-The synced-files check compares exact bytes. Registry creation is delayed until
-rendering so individual gate imports do not initialise the registry recursively.
-Tool preparation reads version references from the pinned manifest and keeps
-Python packages private. Native installation can keep apt's archives and lists in
-a directory that generated CI restores and saves, and a group's install leaves
-out cross toolchains when none of its gates compiles. The `init` command uses a
-clean committed local source. It stages LF attributes before other files, then
-renders and commits the selected scaffold. The `doctor` command reads hook and
-tool state without installing prerequisites.
+running CMake (AR-35). The synced-files check compares exact bytes. Registry
+creation is delayed until rendering so individual gate imports do not initialise
+the registry recursively. Tool preparation reads version references from the
+pinned manifest and keeps Python packages private. Native installation can keep
+apt's archives and lists in a directory that generated CI restores and saves,
+and a group's install leaves out opted-in cross toolchains when none of its
+gates compiles. The `init` command uses a clean committed local source. It
+stages LF attributes before other files, then renders and commits the selected
+scaffold. The `doctor` command reads hook and tool state without installing
+prerequisites.
 
 Optional family configuration merges beneath repository choices. Family gate
 and tree modules import from that pinned directory through the existing public

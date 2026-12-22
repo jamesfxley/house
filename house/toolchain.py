@@ -134,7 +134,11 @@ def manifest(repo):
 
 
 def declarations(repo, profiles=(), *, cross=True):
-    """Return the selected entries; `cross=False` leaves out opted-in toolchains."""
+    """Return the selected entries; `cross=False` leaves out opted-in toolchains.
+
+    House's own tests, the `platform-tests` profile, build cross probes and so
+    select every toolchain, whatever `cross` says.
+    """
     unknown = set(profiles) - set(PROFILES)
     if unknown:
         raise CannotRunError(
@@ -144,7 +148,9 @@ def declarations(repo, profiles=(), *, cross=True):
     opted = set(repo.config["house"]["toolchains"])
     for name, entry in manifest(repo).items():
         if "toolchain" in entry:
-            chosen = cross and entry["toolchain"] in opted
+            chosen = "platform-tests" in profiles or (
+                cross and entry["toolchain"] in opted
+            )
         else:
             chosen = bool(
                 set(entry.get("providers", []))

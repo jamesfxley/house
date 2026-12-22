@@ -225,11 +225,16 @@ def cross(entries):
     return {name for name in entries if name.startswith("arm-none-eabi")}
 
 
-def test_cross_entries_are_selected_only_by_the_opt_in(declared):
+def test_cross_entries_need_the_opt_in_or_the_platform_tests(declared):
     for languages in (["python"], ["cxx"], ["markdown"], ["python", "cxx"]):
         declared.config["house"]["languages"] = languages
-        for profiles in ((), ("tests",), ("platform-tests",), ("online",)):
+        for profiles in ((), ("tests",), ("online",)):
             assert not cross(toolchain.declarations(declared, profiles))
+        for wanted in (True, False):
+            found = toolchain.declarations(
+                declared, ("platform-tests",), cross=wanted,
+            )
+            assert cross(found) == CROSS
     declared.config["house"]["toolchains"] = ["arm-none-eabi"]
     for languages in (["python"], ["cxx"], ["markdown"]):
         declared.config["house"]["languages"] = languages

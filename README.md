@@ -435,16 +435,16 @@ package.
 A repository opts in to a declared cross toolchain with `toolchains = [...]`
 under `[house]` in `house.toml`; the default is empty, and a name that no
 `toolchains.toml` entry declares makes `house.toml` malformed (exit 2). An entry
-with `toolchain = "<name>"` is selected only by that opt-in, never by providers
-or profiles, so it takes neither. An entry declares one of `executable` and
-`file`. A `file` entry is an absolute path that the entry's `apt` package
-installs; it is present when the file exists, declares no version and cannot be
-run by `toolchain run`. House declares `arm-none-eabi`: the compiler
-`arm-none-eabi-gcc` (version 14 or later), the newlib C library
-(`arm-none-eabi-newlib`) and the newlib C++ library
-(`arm-none-eabi-libstdcxx`). `doctor` reports each selected entry by name. The
-generated CI step installs every selected tool, so an opted-in repository needs
-no workflow change. These are explicit installation commands:
+with `toolchain = "<name>"` is selected by that opt-in, and by the
+platform-tests profile. It takes neither providers nor profiles. An entry
+declares one of `executable` and `file`. A `file` entry is an absolute path that
+the entry's `apt` package installs; it is present when the file exists, declares
+no version and cannot be run by `toolchain run`. House declares `arm-none-eabi`:
+the compiler `arm-none-eabi-gcc` (version 14 or later), the newlib C library
+(`arm-none-eabi-newlib`) and the newlib C++ library (`arm-none-eabi-libstdcxx`).
+`doctor` reports each selected entry by name. The generated CI step installs
+every selected tool, so an opted-in repository needs no workflow change. These
+are explicit installation commands:
 
 ```text
 python3 dev.py toolchain doctor
@@ -452,28 +452,28 @@ python3 dev.py toolchain install --profile platform-tests
 python3 dev.py toolchain run pytest -W error
 ```
 
-The platform-tests profile includes tools used by House's C++ fixtures. A family
-with Python tests uses `--profile tests` instead. Missing native prerequisites
-are reported; install them explicitly and rerun. `--system` explicitly permits
-APT installation on Linux. It never installs native packages on Windows.
-`--apt-cache DIR` keeps apt's downloaded archives in `DIR/archives` and its
-package lists in `DIR/lists`: archives already there are not fetched again, and
-when `DIR/lists` holds lists `apt-get update` is skipped, then run after all if
-the install fails. Each `apt-get` command runs under `timeout --kill-after=30
-300`, inside `sudo`. An `apt-get` or pip command that exits non-zero without a
-warning is run once more after 10 s; a warning fails at once. pip runs with
-`--retries 0`, because its own retries warn. With `--apt-cache`, `apt-get
-update` writes the cache's lists, not `/var/lib/apt/lists`; a `prepare` command
-or gate that runs apt itself must run its own `apt-get update`. `--group GROUP`
-selects the tools for one CI group: an opted-in cross toolchain is left out when
-the group has no gate that may compile a tree, that is, no gate beyond
-`api-docs`, `commits`, `deviations`, `doc-links`, `format`, `spdx` and
-`synced-files`. `toolchain packages` prints the top-level apt packages that
-`install --system` would install, not every archive apt fetches for them, or
-with `--hash` their SHA-256, empty when none is missing. A generated job with
-`prepare` commands passes no `--group`. Neither command installs `uvx` or edits
-PATH. `doctor --hooks` limits inspection to installed Git hooks when language
-prerequisites are not available.
+The platform-tests profile includes tools used by House's C++ fixtures, the
+cross toolchain among them. A family with Python tests uses `--profile tests`
+instead. Missing native prerequisites are reported; install them explicitly and
+rerun. `--system` explicitly permits APT installation on Linux. It never
+installs native packages on Windows. `--apt-cache DIR` keeps apt's downloaded
+archives in `DIR/archives` and its package lists in `DIR/lists`: archives
+already there are not fetched again, and when `DIR/lists` holds lists `apt-get
+update` is skipped, then run after all if the install fails. Each `apt-get`
+command runs under `timeout --kill-after=30 300`, inside `sudo`. An `apt-get` or
+pip command that exits non-zero without a warning is run once more after 10 s; a
+warning fails at once. pip runs with `--retries 0`, because its own retries
+warn. With `--apt-cache`, `apt-get update` writes the cache's lists, not
+`/var/lib/apt/lists`; a `prepare` command or gate that runs apt itself must run
+its own `apt-get update`. `--group GROUP` selects the tools for one CI group: an
+opted-in cross toolchain is left out when the group has no gate that may compile
+a tree, that is, no gate beyond `api-docs`, `commits`, `deviations`,
+`doc-links`, `format`, `spdx` and `synced-files`. `toolchain packages` prints
+the top-level apt packages that `install --system` would install, not every
+archive apt fetches for them, or with `--hash` their SHA-256, empty when none is
+missing. A generated job with `prepare` commands passes no `--group`. Neither
+command installs `uvx` or edits PATH. `doctor --hooks` limits inspection to
+installed Git hooks when language prerequisites are not available.
 
 From a clean committed platform checkout, create an empty sibling checkout:
 

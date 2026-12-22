@@ -176,4 +176,5 @@ def test_the_include_defines_functions_only(project):
         for line in output.splitlines()
         if line.startswith('{"args":')
     }
-    assert commands == {"include", "include_guard", "function"}
+    # Some CMake versions also trace the end of a definition.
+    assert commands - {"endfunction"} == {"include", "include_guard", "function"}
