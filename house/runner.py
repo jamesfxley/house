@@ -6,7 +6,7 @@ import traceback
 from dataclasses import dataclass
 
 from house.api import Gate, Repo, Result
-from house.config import GROUPS, long_fuzz_group
+from house.config import FIRMWARE, GROUPS, long_fuzz_group
 from house.core import CannotRunError
 from house.gates.lint import Lint
 
@@ -130,9 +130,14 @@ class Runner:
         built_in = tuple(
             name for name in GROUPS if name != "fuzz" or long_fuzz_group(repo.config)
         )
-        self.groups = (
-            *built_in,
-            *(name for name in repo.config["groups"] if name not in built_in),
+        self.groups = tuple(
+            dict.fromkeys(
+                (
+                    *built_in,
+                    *repo.config["groups"],
+                    *((FIRMWARE,) if repo.config.get("footprint") else ()),
+                ),
+            ),
         )
         if any(gate.group not in self.groups for gate in self.gates):
             raise CannotRunError("registered gate has an undeclared group")

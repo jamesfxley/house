@@ -55,7 +55,9 @@ it needs no CI skip allowance.
 
 For a cross build, declare the `house.cross` trees and run
 `python3 dev.py build --tree cross-m33`; see
-[cross builds and probes](../cxx/README.md#cross-builds-and-probes).
+[cross builds and probes](../cxx/README.md#cross-builds-and-probes). With
+`[[footprint]]` rows, `python3 dev.py gate footprint` then compares each built
+image with its [budgets](../README.md#footprint-budgets).
 
 Use `python3 dev.py context src/example.cpp` to locate binding instructions and
 pinned chapters before work. It lists paths rather than duplicating rule text,

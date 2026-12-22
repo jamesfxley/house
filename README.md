@@ -36,6 +36,7 @@ submodule initialisation command.
 | `compile-db` | `house.gates.compile_db` | Host-preferred owned-source merge and translation-unit coverage |
 | `build-warnings` | `house.gates.build_warnings` | Complete build evidence and owned-source warning backstop |
 | `consumer` | `house.gates.consumer` | Isolated install, prefix relocation and indexed find_package consumer builds per installable package mode, and the host programs a package names in `consumer_executables` |
+| `footprint` | `house.gates.footprint` | Static RAM and flash of each image named under `[[footprint]]`, against its budgets |
 | `api-docs` | `house.gates.api_docs` | Public input directories and Doxygen warning checks |
 | `platform-freshness` | `house.gates.freshness` | The platform and C++ dependency pins against the latest release of each |
 | `fuzz` | `house.gates.fuzz` | Every fuzzer for a long time budget, over a carried corpus |
@@ -53,8 +54,9 @@ could not establish a verdict. Faults take precedence over unavailable checks.
 ## Configuration and extensions
 
 `house.toml` declares a platform path, languages, packages, group extensions,
-local gate modules, tree profiles, sync inputs, CI obligations and optional
-family references. An unknown key or malformed declaration exits with status 2.
+local gate modules, tree profiles, image budgets, sync inputs, CI obligations and
+optional family references. An unknown key or malformed declaration exits with
+status 2.
 House runs C++ formatting, lint, builds and fuzzing, and Python lint. For
 Markdown, it checks document links and suppression counts. The `synced-files`
 gate compares the committed workflow with output generated from applicable
@@ -127,7 +129,8 @@ can declare its own gates and trees using the same syntax. Package options are
 The [C++ API](cxx/README.md) specifies the consumer options. `[groups]` names
 additional gate lists; a repository's own `fuzz` list, or a gate of its own
 named `fuzz`, takes the place of House's [long fuzz run](#long-fuzz-run).
-`[sync]` selects `files`, structured `overlay` data and
+`[[footprint]]` rows budget [built images](#footprint-budgets), and a family file
+cannot set them. `[sync]` selects `files`, structured `overlay` data and
 explicit scalar `replace` lists. `[ci]` selects `container`, `container_user`,
 `skip`, `require` and `axes`; see [generated CI](#generated-ci). `[context]`
 registers `config_directories`; see [context](#agent-conveniences). `[house]`
@@ -151,6 +154,41 @@ directives](https://docs.docker.com/reference/dockerfile/#parser-directives).
 directives, keeping the file's line endings. It does not write a file whose
 leading comments already name an identifier, or one whose identifier stands
 before a parser directive, which Docker would then ignore.
+
+### Footprint budgets
+
+Each `[[footprint]]` row names one built image and its budgets:
+
+```toml
+[[trees]]
+name = "cross-m33"
+profile = "house.cross:cortex_m33"
+
+[[footprint]]
+name = "sample probe"
+tree = "cross-m33"
+image = "tests/firmware/sample_probe.elf"
+ram_kib = 8
+flash_kib = 32
+```
+
+`house.cross` supplies the `cross-m33` and `cross-m0plus` trees; the
+[C++ API](cxx/README.md#cross-builds-and-probes) supplies the probe that builds
+such an image. The five keys are required: `name` is unique, `tree` is declared
+under `[[trees]]`, `image` is a path relative to that tree's directory, also
+under `HOUSE_BUILD_ROOT`, and both budgets are positive integers.
+
+With a row and the `cxx` language, House registers the `footprint` gate in the
+`firmware` group, which then needs no `[groups]` entry. A `[[gates]]` entry
+named `footprint` cannot stand beside the rows. The gate reads each image with
+`arm-none-eabi-objdump`. An image over budget fails. A missing image, one older
+than a source, one without a loaded section, or a missing or failing `objdump`
+returns exit 2. A source is a tracked or unignored C, C++, assembly, linker
+script, CMake, `.def`, `.inc` or `.in` file, also below `house.exclude`; a tree
+profile's module; and the pinned House's cross files. A change to `house.toml`
+needs no rebuild. A change inside a submodule of the repository is not seen, so
+build the tree again. Opt in to the `arm-none-eabi`
+[toolchain](#tool-preparation-and-scaffolding) so that CI installs the tools.
 
 ### Suppression budget
 
@@ -504,6 +542,7 @@ default.
 |---|---|
 | `build`, with the `cxx` language | `Debug` with `sanitize = "address"` and `Release` with `sanitize = "thread"`; without `house_cxx_enable_sanitizers`, the build types `Debug` and `Release` |
 | `lint`, with the `cxx` language | One cell for each lint gate, and the preparation command `python3 dev.py build --configure-only` |
+| `firmware`, with `[[footprint]]` rows | No matrix, and the preparation command `python3 dev.py build --tree <tree>` for each budgeted tree |
 | `online` | `schedule = "weekly"` |
 
 The `lint` cells are `all`, with `sanitize = "address"` when sanitizers are

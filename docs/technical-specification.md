@@ -83,7 +83,7 @@ key that every entry of an `include`-only matrix sets alike, unless moving those
 keys would leave an entry empty in a matrix of more than one entry. A matrix
 with `include` beside list axes has no constant axis. A job whose matrix keeps
 no axis shall render without a strategy. A group that no `ci.require` row
-names shall take the default requirement AR-34 or AR-35 gives it. Where the
+names shall take the default requirement AR-34, AR-35 or AR-38 gives it. Where the
 workflow holds the long fuzz job of AR-36, every other job that runs on a
 schedule shall run on the first schedule only; without that job, event
 conditions shall not depend on which schedule started the run.
@@ -369,7 +369,8 @@ into an excluded path still resolves; configuration inputs, which are the
 `.lintignore` file, the files `optional` reads and the consumer
 `CMakeLists.txt` presence checks; and the register that the `deviations` gate
 reads. `.lintignore` shall keep its behaviour, narrowing compile-db and lint
-only, and shall apply beside `exclude`.
+only, and shall apply beside `exclude`. The build inputs that AR-38 dates are
+not owned files judged by a gate, and include excluded paths.
 
 `check --list` and every `check` run shall write one line per entry to standard
 error, before any gate output, in the form
@@ -564,6 +565,31 @@ shall also declare the schedule `17 3 * * 4`, on which only this job runs.
   define fails the link. Missing or unknown arguments and a build that is not
   cross-compiling shall be configuration errors.
 
+**AR-38** — `house.toml` may hold `[[footprint]]` rows, each with exactly `name`,
+a nonempty unique string; `tree`, declared under `[[trees]]`; `image`, a
+relative path inside that tree's directory; and `ram_kib` and `flash_kib`,
+positive integers. A family file shall not set them, and anything else shall
+make the configuration malformed. With at least one row and the `cxx` language,
+House shall register the gate `footprint` in the group `firmware`. Rows shall
+make that group exist without a `[groups]` entry, and a `[[gates]]` entry named
+`footprint` beside them shall be refused.
+
+The gate shall read each image's sections with `arm-none-eabi-objdump -h`. Flash
+is every `LOAD` section. Static RAM is every `ALLOC` section except a read-only
+load image at its load address, `.heap` and the `.stack` sections. An image over
+either budget is a finding (CXX-11.6). A missing image, an image older than a
+source, an image without a `LOAD` section and a missing or failing `objdump`
+shall be unavailable; one image's shall not hide the verdict on another, and a
+finding shall take precedence. A source is a file that git tracks or does not
+ignore, with a suffix of the C++ provider or `.S`, `.s`, `.def`, `.inc`, `.in`,
+`.ld` or `.cmake`, or named `CMakeLists.txt`, `house.exclude` notwithstanding;
+the file of each module a `[[trees]]` profile names; and the pinned House's
+`house/cross.py` and `cxx/cmake/` files. `house.toml` is not a source.
+
+Where no `ci.require` row names `firmware` and rows exist, its job shall have no
+matrix and run `python3 dev.py build --tree <tree>` once for each budgeted tree
+as preparation.
+
 ## Traceability matrix
 
 The rows name the tests and the criteria below.
@@ -607,6 +633,7 @@ The rows name the tests and the criteria below.
 | AR-35 | [Tests and criteria](#ar-35-verification) |
 | AR-36 | [Tests and criteria](#ar-36-verification) |
 | AR-37 | [Tests and criteria](#ar-37-verification) |
+| AR-38 | [Tests and criteria](#ar-38-verification) |
 
 ### AR-1 verification
 
@@ -1212,3 +1239,40 @@ The tests that compile are skipped where `arm-none-eabi-g++` is absent.
   `test_the_probe_option_is_on_only_for_a_cross_build`,
   `test_the_probe_option_is_off_below_the_top_level_and_can_be_set` and
   `test_probe_refusals_name_the_fault`.
+
+### AR-38 verification
+
+`test_footprint.py` chooses the `objdump` output, except in the real run.
+
+- `test_a_malformed_row_is_refused`, `test_a_family_cannot_set_budgets`,
+  `test_rows_make_the_firmware_group_exist`,
+  `test_a_declared_firmware_group_stays_valid_without_rows`,
+  `test_without_rows_there_is_no_firmware_group`,
+  `test_an_own_footprint_gate_beside_rows_is_refused_by_name`,
+  `test_an_own_footprint_gate_without_rows_works`,
+  `test_the_gate_is_registered_only_with_rows_and_cxx`,
+  `test_the_gate_runs_after_the_builds_in_a_group_of_its_own` and
+  `test_a_declared_group_keeps_its_place`;
+  configuration, registration and selection.
+- `test_sections_count_ram_and_flash_by_placement`,
+  `test_sections_leave_heap_and_stack_out_of_ram`,
+  `test_only_a_read_only_load_section_at_its_load_address_is_not_ram`,
+  `test_an_image_within_both_budgets_passes` and
+  `test_over_budget_fails_with_a_finding`; measurement and budgets.
+- `test_a_missing_image_cannot_run`,
+  `test_an_image_older_than_a_source_cannot_run`,
+  `test_other_files_do_not_make_an_image_stale`,
+  `test_an_excluded_source_still_makes_an_image_stale`,
+  `test_every_declared_profile_module_counts`,
+  `test_the_pinned_house_files_count`,
+  `test_the_image_is_found_under_the_build_root`,
+  `test_an_image_without_loaded_sections_cannot_run`,
+  `test_objdump_missing_from_path_cannot_run`,
+  `test_an_objdump_that_fails_cannot_run`,
+  `test_an_objdump_that_cannot_start_cannot_run` and
+  `test_an_unavailable_image_hides_no_other_verdict`;
+  the unavailable cases.
+- `test_the_default_row_builds_each_budgeted_tree_once` and
+  `test_a_row_replaces_the_default_firmware_row`; the generated job.
+- `test_a_real_cross_probe_is_built_and_measured`; both profiles, the toolchain
+  file, the probe and the gate, where `arm-none-eabi-g++` is present.

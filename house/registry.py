@@ -10,6 +10,7 @@ from house.gates.compile_db import CompileDb
 from house.gates.consumer import Consumer
 from house.gates.deviations import Deviations
 from house.gates.doc_links import DocLinks
+from house.gates.footprint import Footprint
 from house.gates.format import Format
 from house.gates.freshness import Freshness
 from house.gates.fuzz import Fuzz
@@ -45,6 +46,11 @@ def runs_long_fuzz(repo):
     )
 
 
+def holds_footprints(config):
+    """Report whether to register the footprint gate (AR-38)."""
+    return bool(config.get("footprint")) and "cxx" in config["house"]["languages"]
+
+
 def builtin(repo=None):
     names = (
         profile_names(repo)
@@ -66,6 +72,7 @@ def builtin(repo=None):
         *(Lint(name) for name in names),
         ApiDocs(),
         Consumer(),
+        *([Footprint()] if repo and holds_footprints(repo.config) else []),
         *([Freshness()] if repo and checks_freshness(repo.config) else []),
         *([Fuzz()] if repo and runs_long_fuzz(repo) else []),
     ]

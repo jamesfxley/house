@@ -5,7 +5,7 @@ import importlib
 import json
 import shlex
 
-from house.config import long_fuzz_group
+from house.config import FIRMWARE, long_fuzz_group
 from house.core import CannotRunError, read
 from house.gates.lint import selections
 from house.trees import SANITIZERS, sanitize_prefix
@@ -174,21 +174,29 @@ def lint_selection(repo, matrix):
 
 
 def default_requirement(repo, group):
-    """Return the requirement used when no row names `group` (AR-34, AR-35)."""
+    """Return the requirement used when no row names `group` (AR-34, AR-35, AR-38)."""
     if group == "online":
         return {"schedule": "weekly"}
     if "cxx" not in repo.config["house"]["languages"]:
         return {}
+    budgets = repo.config.get("footprint")
+    if group == FIRMWARE and budgets:
+        # The gate reads built images, so each budgeted tree is built first.
+        return {
+            "prepare": [
+                "python3 dev.py build --tree " + tree
+                for tree in dict.fromkeys(row["tree"] for row in budgets)
+            ],
+        }
     sanitized = sanitize_prefix(repo)
     if group == "build":
         # The sanitize tree is always Debug, so these two cells cover every run.
-        if sanitized:
-            cells = [
-                {"build_type": "Debug", "sanitize": "address"},
-                {"build_type": "Release", "sanitize": "thread"},
-            ]
-            return {"matrix": {"include": cells}}
-        return {"matrix": {"build_type": ["Debug", "Release"]}}
+        cells = [
+            {"build_type": "Debug", "sanitize": "address"},
+            {"build_type": "Release", "sanitize": "thread"},
+        ]
+        plain = {"build_type": ["Debug", "Release"]}
+        return {"matrix": {"include": cells} if sanitized else plain}
     if group == "lint":
         cells = []
         for name in selections(repo):

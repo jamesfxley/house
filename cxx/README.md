@@ -104,7 +104,7 @@ endif()
 
 It links `synthetic_strict` and compiles C++ without exceptions or RTTI. A symbol
 that newlib and libnosys do not define, such as an SDK or thread function, fails
-the link.
+the link. The [footprint gate](../README.md#footprint-budgets) budgets the image.
 
 ### Build context and dependencies
 

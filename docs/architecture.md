@@ -56,7 +56,8 @@ with the version read from the pinned commit, and is opt-in for standalone
 repositories; families are refused.
 Package modes determine the install obligations; profiles carry toolchains and
 environment. `house.cross` holds the two Arm core profiles and names the pinned
-toolchain file.
+toolchain file. The footprint gate is registered from `[[footprint]]` rows,
+finds each image in its tree's directory and dates it against the build inputs.
 Source-tree helpers are not installed into consumer packages.
 
 The context resolver uses the configured platform path, including non-default

@@ -76,6 +76,11 @@ malloc and free by definition and needs file-scope state, because `operator new`
 takes no context argument. Any required deviation still needs approval and
 registration; this pattern does not grant an exemption.
 
+## Footprint
+
+Hold static RAM and flash to budgets with a cross probe from the
+[CMake API](../../cxx/README.md) and `[[footprint]]` rows (CXX-11.6).
+
 ## Sanitizers
 
 ```
