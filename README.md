@@ -416,7 +416,10 @@ APT installation on Linux. It never installs native packages on Windows.
 `--apt-cache DIR` keeps apt's downloaded archives in `DIR/archives` and its
 package lists in `DIR/lists`: archives already there are not fetched again, and
 when `DIR/lists` holds lists `apt-get update` is skipped, then run after all if
-the install fails. With `--apt-cache`, `apt-get update` writes the cache's
+the install fails. Each `apt-get` command runs under
+`timeout --kill-after=30 300`, inside `sudo`. An `apt-get` or pip command that
+exits non-zero without a warning is run once more after 10 s; a warning fails at
+once. pip runs with `--retries 0`, because its own retries warn. With `--apt-cache`, `apt-get update` writes the cache's
 lists, not `/var/lib/apt/lists`; a `prepare` command or gate that runs apt
 itself must run its own `apt-get update`. `--group GROUP` selects the tools for
 one CI group: an opted-in cross toolchain is left out when the group has no gate
@@ -482,7 +485,8 @@ the apt packages to install, and after it saves that directory with
 `actions/cache/save` on a miss. A job that fetches packages does so once per
 runner label, cache scope and ISO week; concurrent first runs each fetch. An
 entry is restored only during its ISO week, so a stale entry stops being used
-within a week. Owned Python tests also run in the standards job with warnings
+within a week. The preparation step stops after 20 minutes. Owned Python tests
+also run in the standards job with warnings
 as errors.
 
 A C++ lint job, unless weekly, also runs uncached on the weekly schedule. On

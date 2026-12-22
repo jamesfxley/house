@@ -32,7 +32,8 @@ House does not meet these rules of the pinned Python tier:
 - PY-04.2: pytest is not strict and sets no `filterwarnings`; warnings are
   errors through `addopts` only.
 - PY-05.2: there is no `uv.lock`, and tools are installed without one.
-- PY-06.1: subprocess calls set no timeout.
+- PY-06.1: subprocess calls set no timeout. The `apt-get` commands of tool
+  preparation alone are bounded, by the `timeout` program.
 - PY-06.3: files and event payloads are read without a size limit and are held
   as untyped mappings.
 

@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import sys
+import time
 import tomllib
 import venv
 from pathlib import Path, PurePosixPath
@@ -15,6 +16,7 @@ from house.core import CannotRunError, read
 from house.tools import diagnostic, platform, run, warning
 
 PROFILES = ("tests", "platform-tests", "online")
+RETRY_PAUSE = 10
 # Built-in gates that configure or compile no tree, so a cross toolchain is
 # unnecessary for a group made only of them. Any other gate, including a
 # repository's own, is taken to need the opted-in toolchains.
@@ -214,9 +216,19 @@ def doctor(repo, profiles=(), *, cross=True):
     return Result(2 if missing else 0, "\n".join(messages) or "no tools declared")
 
 
+def command_name(argv):
+    """Name the program a failure message reports, inside sudo and timeout."""
+    return "apt-get" if "apt-get" in argv else argv[0]
+
+
 def checked(repo, argv):
+    """Run `argv`; run it once more after a pause if it only exits non-zero (AR-27)."""
+    if attempted(repo, argv):
+        return
+    print(f"{command_name(argv)} failed; running it again in {RETRY_PAUSE} s")
+    time.sleep(RETRY_PAUSE)
     if not attempted(repo, argv):
-        raise CannotRunError(f"tool preparation failed: {argv[0]}")
+        raise CannotRunError(f"tool preparation failed: {command_name(argv)}")
 
 
 def attempted(repo, argv):
@@ -224,7 +236,7 @@ def attempted(repo, argv):
     done = run(argv, repo.root)
     print(diagnostic(done))
     if warning(diagnostic(done)):
-        raise CannotRunError(f"tool preparation failed: {argv[0]}")
+        raise CannotRunError(f"tool preparation failed: {command_name(argv)}")
     return not done.returncode
 
 
@@ -285,10 +297,12 @@ def lists_cached(cache):
 
 def apt_install(repo, prefix, packages, cache):
     options = apt_options(cache)
-    update = [*prefix, "apt-get", *options, "update"]
+    # `timeout` runs under sudo: it can then stop apt, which killing sudo from
+    # outside would leave running with its lock held.
+    bounded = [*prefix, "timeout", "--kill-after=30", "300", "apt-get"]
+    update = [*bounded, *options, "update"]
     install = [
-        *prefix,
-        "apt-get",
+        *bounded,
         *options,
         "install",
         "--yes",
@@ -349,6 +363,9 @@ def install(repo, profiles=(), *, system=False, cache=None, cross=True):
                 "pip",
                 "install",
                 "--no-cache-dir",
+                # pip reports its own retries as warnings; `checked` retries.
+                "--retries",
+                "0",
                 *packages,
             ],
         )

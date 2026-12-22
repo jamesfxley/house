@@ -304,7 +304,7 @@ def job(repo, group, requirement, image):
             "uses": RESTORE,
             "with": {"path": APT_PATHS, "key": key},
         },
-        {"name": "Prepare declared tools", "run": install},
+        {"name": "Prepare declared tools", "run": install, "timeout-minutes": 20},
         {
             "name": "Save apt packages",
             "if": "${{ " + missed + " }}",
