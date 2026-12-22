@@ -1,0 +1,3 @@
+# Per-language suppression ceilings (EN-00.6); lower counts ratchet down.
+# The one is the export block that CXX-13.1 prescribes for the umbrella header.
+cxx = 1

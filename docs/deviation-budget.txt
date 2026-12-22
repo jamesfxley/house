@@ -1,2 +1,5 @@
-# Counts Python suppression directives and configuration exclusions.
+# Per-language suppression ceilings (EN-00.6).
+# C++: the export block that CXX-13.1 prescribes, in the template's umbrella header.
+cxx = 1
+# Python: suppression directives and configuration exclusions.
 python = 21
