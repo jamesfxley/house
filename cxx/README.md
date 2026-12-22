@@ -13,21 +13,26 @@ project(synthetic VERSION 0.1.0 LANGUAGES CXX)
 include(platform/cxx/cmake/house.cmake)
 house_cxx_common_settings(OFF)
 house_cxx_add_strict_target(synthetic_strict LANGUAGES CXX)
-add_library(synthetic_core STATIC src/core.cpp)
-add_library(synthetic::core ALIAS synthetic_core)
-target_sources(synthetic_core PUBLIC FILE_SET HEADERS
-    BASE_DIRS include FILES include/synthetic/core.hpp)
-target_include_directories(synthetic_core PUBLIC
+add_library(synthetic_value STATIC src/value.cpp)
+add_library(synthetic::value ALIAS synthetic_value)
+target_sources(synthetic_value PUBLIC FILE_SET HEADERS
+    BASE_DIRS include FILES include/synthetic/value.hpp)
+target_include_directories(synthetic_value PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
-target_link_libraries(synthetic_core PRIVATE synthetic_strict)
+target_link_libraries(synthetic_value PRIVATE synthetic_strict)
 house_cxx_install_package(PACKAGE synthetic VERSION ${PROJECT_VERSION}
-    NAMESPACE synthetic TARGETS synthetic_core synthetic_strict)
+    NAMESPACE synthetic TARGETS synthetic_value synthetic_strict)
 ```
 
+The example leaves out the umbrella target `synthetic_core`, its header and the
+version constants ([CXX-13.1 and CXX-13.5](../standard/cxx/13-repository-layout.md)).
+`python3 dev.py init --kind family --lang cxx DESTINATION` writes a package that has
+them.
+
 `house_cxx_install_package` requires `PACKAGE`, `VERSION`, `NAMESPACE` and
-`TARGETS`. Pass the namespace without `::`; `synthetic_core` exports as
-`synthetic::core`. Each package owns its export set and config/version files,
+`TARGETS`. Pass the namespace without `::`; `synthetic_value` exports as
+`synthetic::value`. Each package owns its export set and config/version files,
 independently of `PROJECT_NAME`. Multiple packages can share a project.
 `DEPENDS <package>...` emits `find_dependency(<package> CONFIG)` calls.
 `CONFIG_SNIPPET <file>` appends caller-owned config after the imported targets;
