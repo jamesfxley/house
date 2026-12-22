@@ -1075,6 +1075,48 @@ function(house_cxx_add_cross_probe HOUSE_CXX_ARG_NAME)
     endforeach()
 endfunction()
 
+# A refusal test builds a source that must not compile (AR-39). The caller also
+# compiles the same source without the definition as an ordinary target, so
+# that the probe is known to be sound.
+function(house_cxx_add_refusal_test HOUSE_CXX_ARG_NAME)
+    # PARSE_ARGV keeps a ';' or a bracket inside one value.
+    cmake_parse_arguments(PARSE_ARGV 1 HOUSE_CXX_RT ""
+        "PACKAGE;SOURCE;EXPECT" "DEFINITIONS;OPTIONS;LIBRARIES")
+    _house_cxx_check_arguments(HOUSE_CXX_RT "house_cxx_add_refusal_test(${HOUSE_CXX_ARG_NAME})")
+    if(NOT HOUSE_CXX_RT_PACKAGE OR NOT HOUSE_CXX_RT_SOURCE
+       OR NOT DEFINED HOUSE_CXX_RT_EXPECT OR HOUSE_CXX_RT_EXPECT STREQUAL "")
+        message(FATAL_ERROR
+            "house_cxx_add_refusal_test(${HOUSE_CXX_ARG_NAME}): PACKAGE, SOURCE "
+            "and a nonempty EXPECT are all required")
+    endif()
+
+    add_library(${HOUSE_CXX_ARG_NAME} OBJECT EXCLUDE_FROM_ALL
+        ${HOUSE_CXX_RT_SOURCE})
+    # The failing variant stays out of the compile database, so that target
+    # order cannot select it as an analyser's command for the source.
+    set_target_properties(${HOUSE_CXX_ARG_NAME} PROPERTIES
+        EXPORT_COMPILE_COMMANDS OFF)
+    target_compile_features(${HOUSE_CXX_ARG_NAME} PRIVATE cxx_std_20)
+    target_link_libraries(${HOUSE_CXX_ARG_NAME} PRIVATE
+        ${HOUSE_CXX_RT_PACKAGE}_strict ${HOUSE_CXX_RT_LIBRARIES})
+    target_compile_definitions(${HOUSE_CXX_ARG_NAME} PRIVATE
+        ${HOUSE_CXX_RT_DEFINITIONS})
+    target_compile_options(${HOUSE_CXX_ARG_NAME} PRIVATE ${HOUSE_CXX_RT_OPTIONS})
+
+    # The expected text goes through a file, which no quoting rule touches.
+    set(HOUSE_CXX_RT_FILE
+        "${CMAKE_CURRENT_BINARY_DIR}/${HOUSE_CXX_ARG_NAME}.expect")
+    file(WRITE "${HOUSE_CXX_RT_FILE}" "${HOUSE_CXX_RT_EXPECT}")
+    add_test(NAME ${HOUSE_CXX_ARG_NAME}
+        COMMAND ${CMAKE_COMMAND} "-DBUILD_DIR=${CMAKE_BINARY_DIR}"
+                -DTARGET=${HOUSE_CXX_ARG_NAME}
+                "-DEXPECT_FILE=${HOUSE_CXX_RT_FILE}"
+                -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/expect_refusal.cmake")
+    # One build of the tree at a time.
+    set_tests_properties(${HOUSE_CXX_ARG_NAME} PROPERTIES
+        RESOURCE_LOCK house_cxx_build_tree)
+endfunction()
+
 macro(_house_cxx_probe_fuzzer)
     include(CheckCXXCompilerFlag)
     set(HOUSE_CXX_FZ_SAVED_REQUIRED "${CMAKE_REQUIRED_FLAGS}")

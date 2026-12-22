@@ -765,6 +765,20 @@ def documented(call):
     return found
 
 
+def test_the_documented_refusal_example_passes(project):
+    project.write(
+        "refusal.cpp",
+        "[[nodiscard]] int status();\n"
+        "void call() {\n#ifdef PROBE\n    status();\n#endif\n}\n",
+    )
+    project.configure(
+        "house_cxx_add_strict_target(synthetic_strict LANGUAGES CXX)\n"
+        "enable_testing()\n" + documented("house_cxx_add_refusal_test("),
+    )
+    project.compile()
+    project.command("ctest", "--test-dir", str(project.build), "--no-tests=error")
+
+
 @pytest.mark.skipif(
     shutil.which("arm-none-eabi-g++") is None,
     reason="needs the arm-none-eabi cross toolchain",

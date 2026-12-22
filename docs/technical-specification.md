@@ -590,6 +590,15 @@ Where no `ci.require` row names `firmware` and rows exist, its job shall have no
 matrix and run `python3 dev.py build --tree <tree>` once for each budgeted tree
 as preparation.
 
+**AR-39** — `house_cxx_add_refusal_test(<name> PACKAGE <package> SOURCE <file>
+EXPECT <text> [DEFINITIONS ...] [OPTIONS ...] [LIBRARIES ...])` shall add an
+object library outside the default build and the compile database, linked to
+`<package>_strict`, and a CTest test of that name that holds a resource lock on
+the build tree. The test shall pass only when the target fails to build and a
+line of the output that contains `error:`, other than the compiler's source
+excerpt, contains the literal text `EXPECT`, read in the C locale. A missing or
+empty input, a successful build and any other failure shall fail it.
+
 ## Traceability matrix
 
 The rows name the tests and the criteria below.
@@ -634,6 +643,7 @@ The rows name the tests and the criteria below.
 | AR-36 | [Tests and criteria](#ar-36-verification) |
 | AR-37 | [Tests and criteria](#ar-37-verification) |
 | AR-38 | [Tests and criteria](#ar-38-verification) |
+| AR-39 | [Tests and criteria](#ar-39-verification) |
 
 ### AR-1 verification
 
@@ -1276,3 +1286,20 @@ The tests that compile are skipped where `arm-none-eabi-g++` is absent.
   `test_a_row_replaces_the_default_firmware_row`; the generated job.
 - `test_a_real_cross_probe_is_built_and_measured`; both profiles, the toolchain
   file, the probe and the gate, where `arm-none-eabi-g++` is present.
+
+### AR-39 verification
+
+- `test_cmake_refusal.py`:
+  `test_the_expected_refusal_passes_with_literal_text`,
+  `test_strict_warnings_refuse_a_discarded_result`,
+  `test_quotes_are_those_of_the_c_locale`,
+  `test_coloured_diagnostics_are_read`, `test_options_reach_the_probe`,
+  `test_libraries_reach_the_probe`,
+  `test_a_build_that_succeeds_fails_the_test`,
+  `test_a_build_that_fails_for_another_reason_fails_the_test`,
+  `test_helper_refusals_name_the_fault`,
+  `test_the_script_needs_every_input` and
+  `test_the_script_refuses_an_empty_expected_text`;
+  real projects run with CTest.
+- `test_cmake.py`:
+  `test_the_documented_refusal_example_passes`.

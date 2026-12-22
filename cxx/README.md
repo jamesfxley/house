@@ -65,6 +65,7 @@ retain their explicit versions and `find_package` compatibility checks.
 | `house_cxx_propagate_install(<prefix> <dependency prefix>...)` | When `<prefix>_ENABLE_INSTALL` is on, force each dependency's `<prefix>_ENABLE_INSTALL` on |
 | `house_cxx_declare_probe_option(<prefix>)` | `<prefix>_ENABLE_FIRMWARE_PROBE`, on by default only for a top-level cross build |
 | `house_cxx_add_cross_probe(<name> PACKAGE ... SOURCE ... [LIBRARIES ...])` | Freestanding `<name>.elf` that links without an SDK; see [cross builds](#cross-builds-and-probes) |
+| `house_cxx_add_refusal_test(<name> PACKAGE ... SOURCE ... EXPECT <text> [DEFINITIONS ...] [OPTIONS ...] [LIBRARIES ...])` | CTest test that passes only when the source is refused with the text; see [refusal tests](#refusal-tests) |
 
 ### Cross builds and probes
 
@@ -105,6 +106,23 @@ endif()
 It links `synthetic_strict` and compiles C++ without exceptions or RTTI. A symbol
 that newlib and libnosys do not define, such as an SDK or thread function, fails
 the link. The [footprint gate](../README.md#footprint-budgets) budgets the image.
+
+### Refusal tests
+
+A refusal test proves that a source does not compile, and why:
+
+```cmake
+add_library(synthetic_probe OBJECT refusal.cpp)
+target_link_libraries(synthetic_probe PRIVATE synthetic_strict)
+house_cxx_add_refusal_test(synthetic_refuses_discard PACKAGE synthetic
+    SOURCE refusal.cpp DEFINITIONS PROBE=1 EXPECT "nodiscard")
+```
+
+Also compile the same source without the definition as an ordinary target, as
+here, so that the probe is known to be sound. The test builds its own target
+with `synthetic_strict` and passes only when an `error:` line of the compiler
+output contains `EXPECT` as literal text. A successful build or another failure
+fails it. Call it where testing is enabled.
 
 ### Build context and dependencies
 
