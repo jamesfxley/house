@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Builds one target and passes only if the build fails with the expected text
-# after "error:" on a diagnostic line (AR-39). A failure for another reason
-# does not pass. The text is matched literally.
+# in the message of a compiler error at a line of a source (AR-39). The text is
+# matched literally.
 #
 #   cmake -DBUILD_DIR=<dir> -DTARGET=<target> -DEXPECT_FILE=<file holding the text>
 #         -P expect_refusal.cmake
@@ -50,18 +50,19 @@ while(NOT HOUSE_CXX_ER_REST STREQUAL "")
     if(HOUSE_CXX_ER_LINE MATCHES "^ *[0-9]* \\|")
         continue()
     endif()
-    string(FIND "${HOUSE_CXX_ER_LINE}" "error:" HOUSE_CXX_ER_ERROR)
-    if(HOUSE_CXX_ER_ERROR EQUAL -1)
+    # Only a compiler's error at a line of a source counts. A fatal error, such
+    # as a missing header, and an error of the build tool or the compiler driver
+    # name files and mean that the refusal was not reached.
+    if(NOT HOUSE_CXX_ER_LINE MATCHES ":[0-9]+(:[0-9]+)?: error: ")
         continue()
     endif()
     # The path before "error:" is not part of the message.
-    math(EXPR HOUSE_CXX_ER_ERROR "${HOUSE_CXX_ER_ERROR} + 6")
-    string(SUBSTRING "${HOUSE_CXX_ER_LINE}" ${HOUSE_CXX_ER_ERROR} -1
-        HOUSE_CXX_ER_MESSAGE)
+    string(REGEX REPLACE "^.*:[0-9]+: error: " "" HOUSE_CXX_ER_MESSAGE
+        "${HOUSE_CXX_ER_LINE}")
     string(FIND "${HOUSE_CXX_ER_MESSAGE}" "${EXPECT}" HOUSE_CXX_ER_FOUND)
     if(NOT HOUSE_CXX_ER_FOUND EQUAL -1)
         return()
     endif()
 endwhile()
 message(FATAL_ERROR
-    "${TARGET} failed, but no 'error:' message says '${EXPECT}':\n${OUT}")
+    "${TARGET} failed, but no compiler error says '${EXPECT}':\n${OUT}")

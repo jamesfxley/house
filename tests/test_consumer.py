@@ -12,11 +12,13 @@ from house.config import validate
 from house.core import CannotRunError
 from house.gates import consumer as gate
 from house.gates.consumer import (
+    MODULES,
     Consumer,
     case_sources,
     consume,
     consumer_sources,
     producer_without_tests,
+    with_modules,
 )
 from house.runner import execute
 from house.trees import Tree
@@ -630,6 +632,52 @@ def test_a_case_consumer_gets_the_module_path_too(rooted, write):
     entry = execute(rooted, Consumer())
     assert entry.result.status == 0, entry.result
     assert "rooted:strict (refused at consumer-build)" in entry.result.message
+
+
+@pytest.mark.parametrize(
+    ("arguments", "value"),
+    [
+        ([], MODULES),
+        (["-DCMAKE_MODULE_PATH="], MODULES),
+        (["-DCMAKE_MODULE_PATH=/own;/two"], "/own;/two;" + MODULES),
+        (["-DCMAKE_MODULE_PATH:PATH=/own"], "/own;" + MODULES),
+        (["-D", "CMAKE_MODULE_PATH=/own"], "/own;" + MODULES),
+        (["-DCMAKE_MODULE_PATH=/a", "-DCMAKE_MODULE_PATH=/b"], "/b;" + MODULES),
+        (["-DOTHER_CMAKE_MODULE_PATH=/a"], MODULES),
+    ],
+)
+def test_houses_modules_follow_a_module_path_already_set(arguments, value):
+    assert with_modules(arguments) == [
+        *arguments, "-DCMAKE_MODULE_PATH=" + value,
+    ]
+
+
+@pytest.mark.parametrize("case", [False, True])
+def test_a_consumer_keeps_its_own_module_path(rooted, write, monkeypatch, case):
+    include_the_helper(rooted, write)
+    write("modules/own.cmake", "set(OWN_MODULE_SEEN ON)\n")
+    consumer = "tests/consumer/CMakeLists.txt"
+    write(
+        consumer,
+        rooted.read(consumer)
+        + "include(own)\nif(NOT OWN_MODULE_SEEN)\n"
+        '    message(FATAL_ERROR "own module missing")\nendif()\n',
+    )
+    own = f"-DCMAKE_MODULE_PATH={rooted.root / 'modules'}"
+    package = rooted.config["packages"]["rooted"]
+    if case:
+        package["modes"] = {"host": "build-test"}
+        package["consumer_cases"] = [
+            {
+                "name": "own", "tree": "host", "producer_args": [],
+                "consumer_args": [own], "expect": "runs",
+            },
+        ]
+    else:
+        # BUILD_ARGS reach a consumer the way a profile's arguments do.
+        monkeypatch.setenv("BUILD_ARGS", own)
+    entry = execute(rooted, Consumer())
+    assert entry.result.status == 0, entry.result
 
 
 def test_a_consumer_that_reads_no_module_path_prints_no_warning(

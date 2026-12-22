@@ -29,6 +29,9 @@ undeclared_name value;
 #if PROBE == 4
 int broken = missing;  // error: the expected words
 #endif
+#if PROBE == 5
+#include "fixed/capacity.hpp"
+#endif
 #endif
 int sound() { return 1; }
 """
@@ -145,6 +148,8 @@ def test_a_build_that_succeeds_fails_the_test(project):
         # A file name, which the failing command line and each error line hold.
         ("probe.cpp.o", "DEFINITIONS PROBE=3"),
         ("probe.cpp", "DEFINITIONS PROBE=3"),
+        # A missing header, a fatal error that names the file.
+        ("capacity", "DEFINITIONS PROBE=5"),
         # A source comment, which the compiler's excerpt shows.
         ("the expected words", "DEFINITIONS PROBE=4"),
         # A regular expression that would match the diagnostic.
@@ -155,7 +160,30 @@ def test_a_build_that_fails_for_another_reason_fails_the_test(
     project, expect, extra,
 ):
     declare(project, expect, extra)
-    fails(project, "failed, but no 'error:' message says")
+    fails(project, "failed, but no compiler error says")
+
+
+def test_an_error_of_the_build_tool_fails_the_test(project):
+    project.configure(
+        HEADER
+        + "set_source_files_properties(probe.cpp PROPERTIES OBJECT_DEPENDS "
+        "${CMAKE_CURRENT_SOURCE_DIR}/absent_nodiscard.txt)\n"
+        "house_cxx_add_refusal_test(refused PACKAGE sample SOURCE probe.cpp "
+        "EXPECT nodiscard DEFINITIONS PROBE=2)\n",
+        languages="CXX",
+    )
+    fails(project, "failed, but no compiler error says")
+
+
+def test_the_refused_source_is_compiled_as_cxx20(project):
+    project.write("old.cpp", 'static_assert(__cplusplus < 202002L, "is C++20");\n')
+    project.configure(
+        "add_library(sample_strict INTERFACE)\nenable_testing()\n"
+        "house_cxx_add_refusal_test(refused PACKAGE sample SOURCE old.cpp "
+        'EXPECT "is C++20")\n',
+        languages="CXX",
+    )
+    passes(project)
 
 
 @pytest.mark.parametrize(

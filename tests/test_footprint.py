@@ -169,6 +169,11 @@ def test_only_a_read_only_load_section_at_its_load_address_is_not_ram(
     assert sections(text) == (ram, 16)
 
 
+def test_a_read_only_section_that_is_not_loaded_is_ram():
+    text = listing((".ro", 16, 0x20000000, 0x20000000, ("ALLOC", "READONLY")))
+    assert sections(text) == (16, 0)
+
+
 def test_an_image_within_both_budgets_passes(budgeted, monkeypatch):
     measured(budgeted, monkeypatch, image(ram=8 * KIB, flash=32 * KIB))
     result = run(budgeted)

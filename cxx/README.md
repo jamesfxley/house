@@ -120,9 +120,9 @@ house_cxx_add_refusal_test(synthetic_refuses_discard PACKAGE synthetic
 
 Also compile the same source without the definition as an ordinary target, as
 here, so that the probe is known to be sound. The test builds its own target
-with `synthetic_strict` and passes only when the compiler output contains
-`EXPECT` as literal text after `error:` on one line. A successful build or another failure
-fails it. Call it where testing is enabled.
+with `synthetic_strict` and passes only when a compiler error at a line of a
+source contains `EXPECT` as literal text in its message. A successful build or
+another failure fails it. Call it where testing is enabled.
 
 ### Build context and dependencies
 
@@ -313,7 +313,8 @@ With no key nothing runs. Programs of every tree other than `host` are built and
 never run, because cross-compiled executables cannot run on the host.
 
 A consumer project may compile installed headers as a strict consumer does. The
-gate passes `CMAKE_MODULE_PATH`, so the project writes:
+gate adds House's modules to `CMAKE_MODULE_PATH`, after any value that the
+profile, `BUILD_ARGS` or the case sets, so the project writes:
 
 ```cmake
 add_executable(consumer main.cpp)
@@ -326,13 +327,15 @@ house_cxx_strict_consumer(consumer)
 because a compiler reports nothing in the system directories that imported
 targets otherwise give. It compiles the target's own sources with the warnings
 of `house_cxx_add_strict_target` and `-Werror`, after the options they already
-have, including sources added later in the same directory. Sources that arrive
-through a link interface, such as a vendor's, keep their own options. Only
-headers that the project includes are compiled. The include defines functions
-and needs neither `house.cmake` nor a build context. A project configured by
-hand passes `-DCMAKE_MODULE_PATH=<platform>/cxx/cmake`. An unknown target, a
-target without sources, a generator-expression source or a second argument stops
-the configuration.
+have, including sources added later in the same directory. A directory that a
+package exports with `target_include_directories(... SYSTEM ...)` stays a system
+directory, and its headers are not checked. Sources that arrive through a link
+interface, such as a vendor's, keep their own options. Only headers that the
+project includes are compiled. The include defines functions and needs neither
+`house.cmake` nor a build context. A project configured by hand passes
+`-DCMAKE_MODULE_PATH=<platform>/cxx/cmake`. An unknown target, a target without
+sources, a generator-expression source or a second argument stops the
+configuration.
 
 A package may declare further cases under `consumer_cases`. Each case installs the
 producer with its own arguments, relocates the prefix and configures a consumer

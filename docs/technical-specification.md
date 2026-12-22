@@ -560,19 +560,19 @@ shall also declare the schedule `17 3 * * 4`, on which only this job runs.
   cross-compiling build.
 - `house_cxx_add_cross_probe(<name> PACKAGE <package> SOURCE <file>...
   [LIBRARIES ...])`, which builds `<name>.elf` from the sources and House's
-  syscall stub with `<package>_strict`, the libraries, no exceptions and RTTI in
-  C++, and the `nosys` specs, so that a symbol that newlib and libnosys do not
-  define fails the link. Missing or unknown arguments and a build that is not
-  cross-compiling shall be configuration errors.
+  syscall stub as C++20 with `<package>_strict`, the libraries, no exceptions
+  and RTTI in C++, and the `nosys` specs, so that a symbol that newlib and
+  libnosys do not define fails the link. Missing or unknown arguments and a
+  build that is not cross-compiling shall be configuration errors.
 
-**AR-38** — `house.toml` may hold `[[footprint]]` rows, each with exactly `name`,
-a nonempty unique string; `tree`, declared under `[[trees]]`; `image`, a
+**AR-38** — `house.toml` may hold `[[footprint]]` rows, each with exactly
+`name`, a nonempty unique string; `tree`, declared under `[[trees]]`; `image`, a
 relative path inside that tree's directory; and `ram_kib` and `flash_kib`,
 positive integers. A family file shall not set them, and anything else shall
 make the configuration malformed, as shall rows without the `cxx` language. With
-at least one row, House shall register the gate `footprint` in the group `firmware`. Rows shall
-make that group exist without a `[groups]` entry, and a `[[gates]]` entry named
-`footprint` beside them shall be refused.
+at least one row, House shall register the gate `footprint` in the group
+`firmware`. Rows shall make that group exist without a `[groups]` entry, and a
+`[[gates]]` entry named `footprint` beside them shall be refused.
 
 The gate shall read each image's sections with `arm-none-eabi-objdump -h`. Flash
 is every `LOAD` section. Static RAM is every `ALLOC` section except a read-only
@@ -591,24 +591,30 @@ matrix and run `python3 dev.py build --tree <tree>` once for each budgeted tree
 as preparation.
 
 **AR-39** — `house_cxx_add_refusal_test(<name> PACKAGE <package> SOURCE <file>
-EXPECT <text> [DEFINITIONS ...] [OPTIONS ...] [LIBRARIES ...])` shall add an
-object library outside the default build and the compile database, linked to
-`<package>_strict`, and a CTest test of that name that holds a resource lock on
-the build tree. The test shall pass only when the target fails to build and a
-line of the output, other than the compiler's source excerpt, contains the
-literal text `EXPECT` after `error:`, read in the C locale. A missing or
-empty input, a successful build and any other failure shall fail it.
+EXPECT <text> [DEFINITIONS ...] [OPTIONS ...] [LIBRARIES ...])` shall add a
+C++20 object library outside the default build and the compile database, linked
+to `<package>_strict`, and a CTest test of that name that holds a resource lock
+on the build tree. The test shall pass only when the target fails to build and
+the message of a compiler error at a line of a source contains the literal text
+`EXPECT`, read in the C locale. Such an error reads `<file>:<line>: error:`,
+with an optional column. A fatal error, an error of the build tool or the
+compiler driver, a file path and the compiler's source excerpt shall not count.
+A missing or empty input, a successful build and any other failure shall fail
+it.
 
 **AR-40** — `house_cxx_strict_consumer(<target>)`, from
 `cxx/cmake/house_consumer.cmake`, shall set `NO_SYSTEM_FROM_IMPORTED` on the
-target, so that installed headers are not system headers, and compile the
-target's own sources with the warnings of `house_cxx_add_strict_target` and
-`-Werror`, keeping their other options. Sources that reach the target through a
-link interface shall keep their own options. An unknown target, a target
-without sources, a generator-expression source and an extra argument shall be
-configuration errors. Including the file shall define functions only and need
-neither `house.cmake` nor a build context. The consumer gate shall pass the
-pinned House's `cxx/cmake` as `CMAKE_MODULE_PATH` to every consumer project.
+target, so that the include directories of imported targets are not system
+directories, and compile the target's own sources with the warnings of
+`house_cxx_add_strict_target` and `-Werror`, keeping their other options.
+Sources that reach the target through a link interface shall keep their own
+options. An unknown target, a target without sources, a generator-expression
+source and an extra argument shall be configuration errors. Including the file
+shall define functions only and need neither `house.cmake` nor a build context.
+A directory that a package itself exports as a system directory stays one. The
+consumer gate shall pass `CMAKE_MODULE_PATH` to every consumer project: the
+value that the profile, `BUILD_ARGS` or the case sets, if any, then the pinned
+House's `cxx/cmake`.
 
 ## Traceability matrix
 
@@ -1252,6 +1258,8 @@ The tests that compile are skipped where `arm-none-eabi-g++` is absent.
 - `test_cmake_cross.py`:
   `test_the_toolchain_file_configures_without_a_warning`,
   `test_a_probe_links_without_an_sdk_or_a_warning`,
+  `test_a_probe_is_compiled_as_cxx20`,
+  `test_a_root_path_hides_the_hosts_files`,
   `test_a_probe_that_needs_an_undefined_function_does_not_link` and
   `test_a_host_tree_of_the_same_project_has_no_probe`;
   real cross builds of both cores.
@@ -1274,12 +1282,15 @@ The tests that compile are skipped where `arm-none-eabi-g++` is absent.
   `test_an_own_footprint_gate_without_rows_works`,
   `test_the_gate_is_registered_only_with_rows`,
   `test_rows_without_cxx_are_refused`,
+  `test_the_runner_lists_the_gate`, `test_an_argument_is_refused`,
   `test_the_gate_runs_after_the_builds_in_a_group_of_its_own` and
   `test_a_declared_group_keeps_its_place`;
   configuration, registration and selection.
 - `test_sections_count_ram_and_flash_by_placement`,
   `test_sections_leave_heap_and_stack_out_of_ram`,
   `test_only_a_read_only_load_section_at_its_load_address_is_not_ram`,
+  `test_a_read_only_section_that_is_not_loaded_is_ram`,
+  `test_the_gate_reads_the_section_headers_through_objdump`,
   `test_an_image_within_both_budgets_passes` and
   `test_over_budget_fails_with_a_finding`; measurement and budgets.
 - `test_a_missing_image_cannot_run`,
@@ -1287,6 +1298,7 @@ The tests that compile are skipped where `arm-none-eabi-g++` is absent.
   `test_other_files_do_not_make_an_image_stale`,
   `test_an_excluded_source_still_makes_an_image_stale`,
   `test_every_declared_profile_module_counts`,
+  `test_a_profile_module_that_fails_to_import_cannot_run`,
   `test_the_pinned_house_files_count`,
   `test_the_image_is_found_under_the_build_root`,
   `test_an_image_without_loaded_sections_cannot_run`,
@@ -1310,6 +1322,8 @@ The tests that compile are skipped where `arm-none-eabi-g++` is absent.
   `test_libraries_reach_the_probe`,
   `test_a_build_that_succeeds_fails_the_test`,
   `test_a_build_that_fails_for_another_reason_fails_the_test`,
+  `test_an_error_of_the_build_tool_fails_the_test`,
+  `test_the_refused_source_is_compiled_as_cxx20`,
   `test_helper_refusals_name_the_fault`,
   `test_the_script_needs_every_input` and
   `test_the_script_refuses_an_empty_expected_text`;
@@ -1331,7 +1345,9 @@ The tests that compile are skipped where `arm-none-eabi-g++` is absent.
   a consumer of an installed package.
 - `test_consumer.py`:
   `test_a_consumer_includes_the_helper_from_the_gates_module_path`,
-  `test_a_case_consumer_gets_the_module_path_too` and
+  `test_a_case_consumer_gets_the_module_path_too`,
+  `test_houses_modules_follow_a_module_path_already_set`,
+  `test_a_consumer_keeps_its_own_module_path` and
   `test_a_consumer_that_reads_no_module_path_prints_no_warning`.
 - `test_cmake.py`:
   `test_the_documented_consumer_example_builds`.

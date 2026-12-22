@@ -134,6 +134,36 @@ def test_a_probe_links_without_an_sdk_or_a_warning(project, flags):
 
 
 @needs_cross
+def test_a_probe_is_compiled_as_cxx20(project):
+    project.write("main.cpp", "static_assert(__cplusplus >= 202002L);\n" + MAIN)
+    project.configure(
+        "add_library(sample_strict INTERFACE)\n"
+        "house_cxx_add_cross_probe(probe PACKAGE sample SOURCE main.cpp)\n",
+        *cross_args(),
+        languages="CXX",
+    )
+    project.compile()
+
+
+@needs_cross
+def test_a_root_path_hides_the_hosts_files(project):
+    """The find modes take effect once a project names a root path."""
+    host = project.root / "host"
+    for name in ("libsample.a", "sample.h", "sample-config.cmake"):
+        project.write(f"host/{name}", "")
+    output = project.configure(
+        f'find_library(LIB sample PATHS "{host}")\n'
+        f'find_path(INC sample.h PATHS "{host}")\n'
+        f'find_package(sample CONFIG QUIET PATHS "{host}")\n'
+        'message(STATUS "lib=${LIB} inc=${INC} pkg=${sample_FOUND}")\n',
+        *cross_args(),
+        f"-DCMAKE_FIND_ROOT_PATH={project.root / 'empty'}",
+        languages="CXX",
+    )
+    assert "lib=LIB-NOTFOUND inc=INC-NOTFOUND pkg=0" in output
+
+
+@needs_cross
 def test_a_probe_that_needs_an_undefined_function_does_not_link(project):
     project.write(
         "main.cpp",
