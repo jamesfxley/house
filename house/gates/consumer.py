@@ -15,6 +15,9 @@ from house.gates.common import Always, whole_index
 from house.tools import diagnostic, run, warning
 from house.trees import configure_args, tests_prefix, trees
 
+# A consumer project may include House's consumer helper (AR-40).
+MODULES = (Path(__file__).resolve().parents[2] / "cxx" / "cmake").as_posix()
+MODULE_PATH = re.compile(r"(?:-D\s*)?CMAKE_MODULE_PATH(?::\w*)?=(.*)", re.DOTALL)
 PRODUCER = ("producer-configure", "producer-build", "producer-install")
 
 
@@ -139,10 +142,23 @@ def consumer_commands(repo, tree, directory, sources, reused=None):
     yield from consumers(repo, tree, directory, sources, relocated)
 
 
+def with_modules(arguments):
+    """Add House's modules after any `CMAKE_MODULE_PATH` the arguments set.
+
+    CMake takes the last definition, so the added one carries the earlier value,
+    whose directories are searched first.
+    """
+    set_already = [
+        found[1] for word in arguments if (found := MODULE_PATH.fullmatch(str(word)))
+    ]
+    value = ";".join([*filter(None, set_already[-1:]), MODULES])
+    return [*arguments, "-DCMAKE_MODULE_PATH=" + value]
+
+
 def consumers(repo, tree, directory, sources, relocated):
     for name, source in sources:
         consumer = directory / ("consumer-" + name)
-        yield [
+        yield with_modules([
             "cmake",
             "-S",
             str(source),
@@ -154,7 +170,7 @@ def consumers(repo, tree, directory, sources, relocated):
             "-DCMAKE_PREFIX_PATH=" + str(relocated),
             "-DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF",
             "-DCMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY=OFF",
-        ]
+        ])
         yield ["cmake", "--build", str(consumer)]
         if tree.name == "host":
             for executable in repo.packages[name].get("consumer_executables", ()):
@@ -208,7 +224,7 @@ def case_steps(repo, tree, case, source, directory):
     yield "producer-build", ["cmake", "--build", str(build)]
     yield "producer-install", ["cmake", "--install", str(build)]
     yield "relocate", [prefix, relocated]
-    yield "consumer-configure", [
+    yield "consumer-configure", with_modules([
         "cmake",
         "-S",
         str(source),
@@ -221,7 +237,7 @@ def case_steps(repo, tree, case, source, directory):
         "-DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF",
         "-DCMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY=OFF",
         *case["consumer_args"],
-    ]
+    ])
     yield "consumer-build", ["cmake", "--build", str(consumer)]
 
 

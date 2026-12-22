@@ -47,15 +47,20 @@ built; the fuzz tree keeps its tests.
 and one dependency registry, both in global properties, so every library of a
 build shares the first caller's House copy and the first declaration of each
 dependency, by lowercase name. `house.cmake` includes it from its own directory
-and is the only entry point. A compatible context is the same major version,
-and the same minor version while the major version is 0, at or below the
-selected version. House is included from the selected root, and a family layer
-loads its House copy before any library bootstrap runs. The generated
-`cmake/house_bootstrap.cmake` is rendered by `sync` from the platform Gitlink,
-with the version read from the pinned commit, and is opt-in for standalone
-repositories; families are refused.
+and is the only entry point. The warning set is in `house_warnings.cmake`,
+which the consumer helper in `house_consumer.cmake` shares. A compatible context
+is the same major version, and the same minor version while the major version is
+0, at or below the selected version. House is included from the selected root,
+and a family layer loads its House copy before any library bootstrap runs. The
+generated `cmake/house_bootstrap.cmake` is rendered by `sync` from the platform
+Gitlink, with the version read from the pinned commit, and is opt-in for
+standalone repositories; families are refused.
 Package modes determine the install obligations; profiles carry toolchains and
-environment. Source-tree helpers are not installed into consumer packages.
+environment. `house.cross` holds the two Arm core profiles and names the pinned
+toolchain file. The footprint gate is registered from `[[footprint]]` rows,
+finds each image in its tree's directory and dates it against the build inputs.
+Source-tree helpers are not installed into consumer packages; a consumer project
+reaches the consumer helper through the gate's `CMAKE_MODULE_PATH`.
 
 The context resolver uses the configured platform path, including non-default
 locations, and lists root-to-leaf instructions with overrides. Normative guides
@@ -68,16 +73,16 @@ tree names lint selection uses. The long fuzz run is a gate in a group that
 own and passes its budget and corpus root to the CMake API as cache variables
 (AR-36). The freshness gate reads release tags with `git ls-remote` and reads
 the root `CMakeLists.txt` with a lexer for CMake's argument forms, without
-running CMake (AR-35).
-The synced-files check compares exact bytes. Registry creation is delayed until
-rendering so individual gate imports do not initialise the registry recursively.
-Tool preparation reads version references from the pinned manifest and keeps
-Python packages private. Native installation can keep apt's archives and lists in
-a directory that generated CI restores and saves, and a group's install leaves
-out cross toolchains when none of its gates compiles. The `init` command uses a
-clean committed local source. It stages LF attributes before other files, then
-renders and commits the selected scaffold. The `doctor` command reads hook and
-tool state without installing prerequisites.
+running CMake (AR-35). The synced-files check compares exact bytes. Registry
+creation is delayed until rendering so individual gate imports do not initialise
+the registry recursively. Tool preparation reads version references from the
+pinned manifest and keeps Python packages private. Native installation can keep
+apt's archives and lists in a directory that generated CI restores and saves,
+and a group's install leaves out opted-in cross toolchains when none of its
+gates compiles. The `init` command uses a clean committed local source. It
+stages LF attributes before other files, then renders and commits the selected
+scaffold. The `doctor` command reads hook and tool state without installing
+prerequisites.
 
 Optional family configuration merges beneath repository choices. Family gate
 and tree modules import from that pinned directory through the existing public

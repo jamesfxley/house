@@ -36,6 +36,7 @@ submodule initialisation command.
 | `compile-db` | `house.gates.compile_db` | Host-preferred owned-source merge and translation-unit coverage |
 | `build-warnings` | `house.gates.build_warnings` | Complete build evidence and owned-source warning backstop |
 | `consumer` | `house.gates.consumer` | Isolated install, prefix relocation and indexed find_package consumer builds per installable package mode, and the host programs a package names in `consumer_executables` |
+| `footprint` | `house.gates.footprint` | Static RAM and flash of each image named under `[[footprint]]`, against its budgets |
 | `api-docs` | `house.gates.api_docs` | Public input directories and Doxygen warning checks |
 | `platform-freshness` | `house.gates.freshness` | The platform and C++ dependency pins against the latest release of each |
 | `fuzz` | `house.gates.fuzz` | Every fuzzer for a long time budget, over a carried corpus |
@@ -53,8 +54,9 @@ could not establish a verdict. Faults take precedence over unavailable checks.
 ## Configuration and extensions
 
 `house.toml` declares a platform path, languages, packages, group extensions,
-local gate modules, tree profiles, sync inputs, CI obligations and optional
-family references. An unknown key or malformed declaration exits with status 2.
+local gate modules, tree profiles, image budgets, sync inputs, CI obligations and
+optional family references. An unknown key or malformed declaration exits with
+status 2.
 House runs C++ formatting, lint, builds and fuzzing, and Python lint. For
 Markdown, it checks document links and suppression counts. The `synced-files`
 gate compares the committed workflow with output generated from applicable
@@ -127,7 +129,8 @@ can declare its own gates and trees using the same syntax. Package options are
 The [C++ API](cxx/README.md) specifies the consumer options. `[groups]` names
 additional gate lists; a repository's own `fuzz` list, or a gate of its own
 named `fuzz`, takes the place of House's [long fuzz run](#long-fuzz-run).
-`[sync]` selects `files`, structured `overlay` data and
+`[[footprint]]` rows budget [built images](#footprint-budgets), and a family file
+cannot set them. `[sync]` selects `files`, structured `overlay` data and
 explicit scalar `replace` lists. `[ci]` selects `container`, `container_user`,
 `skip`, `require` and `axes`; see [generated CI](#generated-ci). `[context]`
 registers `config_directories`; see [context](#agent-conveniences). `[house]`
@@ -151,6 +154,41 @@ directives](https://docs.docker.com/reference/dockerfile/#parser-directives).
 directives, keeping the file's line endings. It does not write a file whose
 leading comments already name an identifier, or one whose identifier stands
 before a parser directive, which Docker would then ignore.
+
+### Footprint budgets
+
+Each `[[footprint]]` row names one built image and its budgets:
+
+```toml
+[[trees]]
+name = "cross-m33"
+profile = "house.cross:cortex_m33"
+
+[[footprint]]
+name = "sample probe"
+tree = "cross-m33"
+image = "tests/firmware/sample_probe.elf"
+ram_kib = 8
+flash_kib = 32
+```
+
+`house.cross` supplies the `cross-m33` and `cross-m0plus` trees; the
+[C++ API](cxx/README.md#cross-builds-and-probes) supplies the probe that builds
+such an image. The five keys are required: `name` is unique, `tree` is declared
+under `[[trees]]`, `image` is a path relative to that tree's directory, also
+under `HOUSE_BUILD_ROOT`, and both budgets are positive integers.
+
+The rows need the `cxx` language. With a row, House registers the `footprint`
+gate in the `firmware` group, which then needs no `[groups]` entry. A
+`[[gates]]` entry named `footprint` cannot stand beside the rows. The gate reads
+each image with `arm-none-eabi-objdump`. An image over budget fails. A missing
+image, one older than a source, one without a loaded section, or a missing or
+failing `objdump` returns exit 2. A source is a tracked or unignored C, C++,
+assembly, linker script, CMake, `.def`, `.inc` or `.in` file, also below
+`house.exclude`; a tree profile's module; and the pinned House's cross files. A
+change to `house.toml` needs no rebuild. A change inside a submodule of the
+repository is not seen, so build the tree again. Opt in to the `arm-none-eabi`
+[toolchain](#tool-preparation-and-scaffolding) so that CI installs the tools.
 
 ### Suppression budget
 
@@ -291,8 +329,8 @@ runs. A header that no unit includes fails the gate; an included header is also
 checked as a main file. Profiles may supply `HOUSE_CLANG_TIDY_ARGS` as a JSON
 string array in `env`, alongside compiler environment variables. House assumes
 no cross compiler unless a repository opts in to a declared toolchain (see
-[tool preparation](#tool-preparation-and-scaffolding)), and assumes no target or
-SDK.
+[tool preparation](#tool-preparation-and-scaffolding)) or declares a cross tree,
+and assumes no SDK or board.
 
 When `HOUSE_TIDY_CACHE` names a directory, C++ lint records each clean unit and
 header there and skips it while its key, a hash of every input that shapes the
@@ -397,16 +435,16 @@ package.
 A repository opts in to a declared cross toolchain with `toolchains = [...]`
 under `[house]` in `house.toml`; the default is empty, and a name that no
 `toolchains.toml` entry declares makes `house.toml` malformed (exit 2). An entry
-with `toolchain = "<name>"` is selected only by that opt-in, never by providers
-or profiles, so it takes neither. An entry declares one of `executable` and
-`file`. A `file` entry is an absolute path that the entry's `apt` package
-installs; it is present when the file exists, declares no version and cannot be
-run by `toolchain run`. House declares `arm-none-eabi`: the compiler
-`arm-none-eabi-gcc` (version 14 or later), the newlib C library
-(`arm-none-eabi-newlib`) and the newlib C++ library
-(`arm-none-eabi-libstdcxx`). `doctor` reports each selected entry by name. The
-generated CI step installs every selected tool, so an opted-in repository needs
-no workflow change. These are explicit installation commands:
+with `toolchain = "<name>"` is selected by that opt-in, and by the
+platform-tests profile. It takes neither providers nor profiles. An entry
+declares one of `executable` and `file`. A `file` entry is an absolute path that
+the entry's `apt` package installs; it is present when the file exists, declares
+no version and cannot be run by `toolchain run`. House declares `arm-none-eabi`:
+the compiler `arm-none-eabi-gcc` (version 14 or later), the newlib C library
+(`arm-none-eabi-newlib`) and the newlib C++ library (`arm-none-eabi-libstdcxx`).
+`doctor` reports each selected entry by name. The generated CI step installs
+every selected tool, so an opted-in repository needs no workflow change. These
+are explicit installation commands:
 
 ```text
 python3 dev.py toolchain doctor
@@ -414,28 +452,28 @@ python3 dev.py toolchain install --profile platform-tests
 python3 dev.py toolchain run pytest -W error
 ```
 
-The platform-tests profile includes tools used by House's C++ fixtures. A family
-with Python tests uses `--profile tests` instead. Missing native prerequisites
-are reported; install them explicitly and rerun. `--system` explicitly permits
-APT installation on Linux. It never installs native packages on Windows.
-`--apt-cache DIR` keeps apt's downloaded archives in `DIR/archives` and its
-package lists in `DIR/lists`: archives already there are not fetched again, and
-when `DIR/lists` holds lists `apt-get update` is skipped, then run after all if
-the install fails. Each `apt-get` command runs under `timeout --kill-after=30
-300`, inside `sudo`. An `apt-get` or pip command that exits non-zero without a
-warning is run once more after 10 s; a warning fails at once. pip runs with
-`--retries 0`, because its own retries warn. With `--apt-cache`, `apt-get
-update` writes the cache's lists, not `/var/lib/apt/lists`; a `prepare` command
-or gate that runs apt itself must run its own `apt-get update`. `--group GROUP`
-selects the tools for one CI group: an opted-in cross toolchain is left out when
-the group has no gate that may compile a tree, that is, no gate beyond
-`api-docs`, `commits`, `deviations`, `doc-links`, `format`, `spdx` and
-`synced-files`. `toolchain packages` prints the top-level apt packages that
-`install --system` would install, not every archive apt fetches for them, or
-with `--hash` their SHA-256, empty when none is missing. A generated job with
-`prepare` commands passes no `--group`. Neither command installs `uvx` or edits
-PATH. `doctor --hooks` limits inspection to installed Git hooks when language
-prerequisites are not available.
+The platform-tests profile includes tools used by House's C++ fixtures, the
+cross toolchain among them. A family with Python tests uses `--profile tests`
+instead. Missing native prerequisites are reported; install them explicitly and
+rerun. `--system` explicitly permits APT installation on Linux. It never
+installs native packages on Windows. `--apt-cache DIR` keeps apt's downloaded
+archives in `DIR/archives` and its package lists in `DIR/lists`: archives
+already there are not fetched again, and when `DIR/lists` holds lists `apt-get
+update` is skipped, then run after all if the install fails. Each `apt-get`
+command runs under `timeout --kill-after=30 300`, inside `sudo`. An `apt-get` or
+pip command that exits non-zero without a warning is run once more after 10 s; a
+warning fails at once. pip runs with `--retries 0`, because its own retries
+warn. With `--apt-cache`, `apt-get update` writes the cache's lists, not
+`/var/lib/apt/lists`; a `prepare` command or gate that runs apt itself must run
+its own `apt-get update`. `--group GROUP` selects the tools for one CI group: an
+opted-in cross toolchain is left out when the group has no gate that may compile
+a tree, that is, no gate beyond `api-docs`, `commits`, `deviations`,
+`doc-links`, `format`, `spdx` and `synced-files`. `toolchain packages` prints
+the top-level apt packages that `install --system` would install, not every
+archive apt fetches for them, or with `--hash` their SHA-256, empty when none is
+missing. A generated job with `prepare` commands passes no `--group`. Neither
+command installs `uvx` or edits PATH. `doctor --hooks` limits inspection to
+installed Git hooks when language prerequisites are not available.
 
 From a clean committed platform checkout, create an empty sibling checkout:
 
@@ -504,6 +542,7 @@ default.
 |---|---|
 | `build`, with the `cxx` language | `Debug` with `sanitize = "address"` and `Release` with `sanitize = "thread"`; without `house_cxx_enable_sanitizers`, the build types `Debug` and `Release` |
 | `lint`, with the `cxx` language | One cell for each lint gate, and the preparation command `python3 dev.py build --configure-only` |
+| `firmware`, with `[[footprint]]` rows | No matrix, and the preparation command `python3 dev.py build --tree <tree>` for each budgeted tree |
 | `online` | `schedule = "weekly"` |
 
 The `lint` cells are `all`, with `sanitize = "address"` when sanitizers are

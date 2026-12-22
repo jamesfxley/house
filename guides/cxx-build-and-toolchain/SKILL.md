@@ -8,8 +8,9 @@ description: "Read when editing CMake, debugging builds, changing diagnostic or 
 Read [cxx-standard](../cxx-standard/SKILL.md),
 [engineering-standard](../engineering-standard/SKILL.md) and the
 [CMake API](../../cxx/README.md). Use the API and configuration at this
-checkout's pin. Family profiles own cross toolchain files, SDKs and target
-policies; House declares only the opt-in `arm-none-eabi` tools (AR-26).
+checkout's pin. House supplies the `arm-none-eabi` toolchain file, the tree
+profiles, the probe helper and the opt-in tools (AR-26, AR-37). Family profiles
+own SDKs, boards and other target policies.
 
 ## Commands and evidence
 
@@ -61,7 +62,7 @@ under another compile definition, or rename `sample::value` without updating a
 string-keyed lookup. Do not regex-rename identifiers through include paths and
 string literals.
 
-Cross-toolchain system includes are supplied by family profile arguments and
+Cross-toolchain system includes are supplied by profile arguments and
 environment. Standalone clang-tidy does not accept clangd's `--query-driver`.
 For system-header parse failures, investigate include order before proposing
 force-included shims; target-specific remedies belong in family documentation.
@@ -116,7 +117,8 @@ package version boundaries against the
 [CMake API's compatibility contract](../../cxx/README.md). A successful in-tree
 alias build proves neither installed spelling nor compatibility. Profile
 consumers must use the profile's arguments; cross-compiled executables are built
-rather than run.
+rather than run. A consumer project calls `house_cxx_strict_consumer`, so that
+installed headers meet the strict warnings.
 
 For library version changes, update the declared package version, public header
 constants and their binding test together (EN-06.2). Tests compare constants

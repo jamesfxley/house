@@ -792,6 +792,9 @@ def test_the_bootstrap_fetches_the_pinned_house_and_no_submodules(
             "cxx/cmake/house_context.cmake": (
                 CXX / "cmake/house_context.cmake"
             ).read_text(encoding="utf-8"),
+            "cxx/cmake/house_warnings.cmake": (
+                CXX / "cmake/house_warnings.cmake"
+            ).read_text(encoding="utf-8"),
         },
     )
     pinned = git(source, "rev-parse", "HEAD").strip()
@@ -879,6 +882,9 @@ def test_a_fetched_root_at_another_version_is_refused(project, with_submodule):
             "cxx/cmake/house_context.cmake": (
                 CXX / "cmake/house_context.cmake"
             ).read_text(encoding="utf-8"),
+            "cxx/cmake/house_warnings.cmake": (
+                CXX / "cmake/house_warnings.cmake"
+            ).read_text(encoding="utf-8"),
         },
     )
     top_level(
@@ -908,6 +914,9 @@ def test_the_fetch_cannot_collide_with_a_parent_dependency_named_house(
             ),
             "cxx/cmake/house_context.cmake": (
                 CXX / "cmake/house_context.cmake"
+            ).read_text(encoding="utf-8"),
+            "cxx/cmake/house_warnings.cmake": (
+                CXX / "cmake/house_warnings.cmake"
             ).read_text(encoding="utf-8"),
         },
     )

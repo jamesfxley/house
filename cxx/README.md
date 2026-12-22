@@ -63,6 +63,67 @@ retain their explicit versions and `find_package` compatibility checks.
 | `house_cxx_dependency(<name> REPOSITORY <url> REVISION <id>)` | Declare a FetchContent dependency at a full commit ID; the first declaration in the build wins |
 | `house_cxx_make_available(<name>...)` | `FetchContent_MakeAvailable` for declared dependencies |
 | `house_cxx_propagate_install(<prefix> <dependency prefix>...)` | When `<prefix>_ENABLE_INSTALL` is on, force each dependency's `<prefix>_ENABLE_INSTALL` on |
+| `house_cxx_declare_probe_option(<prefix>)` | `<prefix>_ENABLE_FIRMWARE_PROBE`, on by default only for a top-level cross build |
+| `house_cxx_add_cross_probe(<name> PACKAGE ... SOURCE ... [LIBRARIES ...])` | Freestanding `<name>.elf` that links without an SDK; see [cross builds](#cross-builds-and-probes) |
+| `house_cxx_add_refusal_test(<name> PACKAGE ... SOURCE ... EXPECT <text> [DEFINITIONS ...] [OPTIONS ...] [LIBRARIES ...])` | CTest test that passes only when the source is refused with the text; see [refusal tests](#refusal-tests) |
+
+### Cross builds and probes
+
+`cxx/cmake/arm-none-eabi.cmake` is a toolchain file for `arm-none-eabi-gcc`,
+with no SDK. The `house.cross` profiles name it, so a repository declares a tree
+and writes no CMake toolchain or profile of its own:
+
+```toml
+[house]
+toolchains = ["arm-none-eabi"]
+
+[[trees]]
+name = "cross-m33"
+profile = "house.cross:cortex_m33"
+
+[[trees]]
+name = "cross-m0plus"
+profile = "house.cross:cortex_m0plus"
+```
+
+Both are `Release` trees. Without `arm-none-eabi-g++` a tree is disabled. The
+`toolchains` line has `toolchain install` and `doctor` provide and check the
+compiler and the newlib libraries (see the
+[root README](../README.md#tool-preparation-and-scaffolding)). SDKs and boards
+stay with the repository.
+
+A probe is an image that exists to be measured and to prove that the headers
+stand alone; nothing runs it:
+
+```cmake
+house_cxx_declare_probe_option(SYNTHETIC)
+if(SYNTHETIC_ENABLE_FIRMWARE_PROBE)
+    house_cxx_add_cross_probe(synthetic_probe PACKAGE synthetic
+        SOURCE probe.cpp LIBRARIES synthetic::core)
+endif()
+```
+
+It links `synthetic_strict` and compiles C++ without exceptions or RTTI. A symbol
+that newlib and libnosys do not define, such as an SDK or thread function, fails
+the link. The [footprint gate](../README.md#footprint-budgets) budgets the image.
+
+### Refusal tests
+
+A refusal test proves that a source does not compile, and why:
+
+```cmake
+add_library(synthetic_probe OBJECT refusal.cpp)
+target_link_libraries(synthetic_probe PRIVATE synthetic_strict)
+house_cxx_add_refusal_test(synthetic_refuses_discard PACKAGE synthetic
+    SOURCE refusal.cpp DEFINITIONS PROBE=1 EXPECT "nodiscard")
+```
+
+Also compile the same source without the definition as an ordinary target, as
+here, so that the probe is known to be sound. The test builds its own target
+with `synthetic_strict` and passes only when a compiler error at a line of a
+source contains `EXPECT` as literal text in its message. A fatal error, such as
+a missing header or a template nested too deeply, does not count. A successful
+build or another failure fails it. Call it where testing is enabled.
 
 ### Build context and dependencies
 
@@ -252,12 +313,32 @@ status, and a named program the build did not produce fails with that name.
 With no key nothing runs. Programs of every tree other than `host` are built and
 never run, because cross-compiled executables cannot run on the host.
 
-House supplies no CMake toolchain file or tree profile for a cross target. A
-repository supplies its own toolchain file and tree profile. It may opt in to
-the `arm-none-eabi` toolchain with `toolchains = ["arm-none-eabi"]` under
-`[house]`, so that `toolchain install` and `doctor` provide and check the
-compiler and the newlib libraries (see the
-[root README](../README.md#tool-preparation-and-scaffolding)).
+A consumer project may compile installed headers as a strict consumer does. The
+gate adds House's modules to `CMAKE_MODULE_PATH`, after any value that the
+profile, `BUILD_ARGS` or the case passes as an argument. A toolchain file
+extends the variable with `list(APPEND ...)`, because `set` would hide House's
+modules. The project writes:
+
+```cmake
+add_executable(consumer main.cpp)
+target_link_libraries(consumer PRIVATE synthetic::core)
+include(house_consumer)
+house_cxx_strict_consumer(consumer)
+```
+
+`house_cxx_strict_consumer` sets `NO_SYSTEM_FROM_IMPORTED` on the target,
+because a compiler reports nothing in the system directories that imported
+targets otherwise give. It compiles the target's own sources with the warnings
+of `house_cxx_add_strict_target` and `-Werror`, after the options they already
+have, including sources added later in the same directory. A directory that a
+package exports with `target_include_directories(... SYSTEM ...)` stays a system
+directory, and its headers are not checked. Sources that arrive through a link
+interface, such as a vendor's, keep their own options. Only headers that the
+project includes are compiled. The include defines functions and needs neither
+`house.cmake` nor a build context. A project configured by hand passes
+`-DCMAKE_MODULE_PATH=<platform>/cxx/cmake`. An unknown target, a target without
+sources, a generator-expression source or a second argument stops the
+configuration.
 
 A package may declare further cases under `consumer_cases`. Each case installs the
 producer with its own arguments, relocates the prefix and configures a consumer

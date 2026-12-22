@@ -59,7 +59,8 @@ source-scoped vendor diagnostics, sanitizer ordering, module tests, documentatio
 examples and fuzz instrumentation. Install/export identity and compatibility
 shall derive from explicit package/version arguments. The consumer gate shall
 install to an isolated prefix and build indexed consumers after relocating it.
-No embedded or SDK setup belongs in this language API.
+No SDK or board setup belongs in this language API; the cross files of AR-37
+need neither.
 
 **AR-9** — Context shall identify pinned guides/rules and local instructions for
 the selected path. Withdrawn: agent installation and optional session hooks.
@@ -82,7 +83,7 @@ key that every entry of an `include`-only matrix sets alike, unless moving those
 keys would leave an entry empty in a matrix of more than one entry. A matrix
 with `include` beside list axes has no constant axis. A job whose matrix keeps
 no axis shall render without a strategy. A group that no `ci.require` row
-names shall take the default requirement AR-34 or AR-35 gives it. Where the
+names shall take the default requirement AR-34, AR-35 or AR-38 gives it. Where the
 workflow holds the long fuzz job of AR-36, every other job that runs on a
 schedule shall run on the first schedule only; without that job, event
 conditions shall not depend on which schedule started the run.
@@ -228,14 +229,16 @@ in a CMake string, a missing pinned commit, a version that is not
 `house.toml` `[house] toolchains`, a list of names that defaults to empty and is
 not a `family.toml` key. A name that no `toolchains.toml` entry declares in its
 `toolchain` field shall make `house.toml` malformed (exit 2), naming
-`house.toolchains`. An entry with a `toolchain` field shall be selected only when
-the repository lists that name, never by providers or profiles, and shall declare
-neither. An entry shall declare exactly one of `executable` and `file`. A `file`
-entry is an absolute path that its `apt` package installs: it shall declare no
-version, shall need `apt`, shall be present when the file exists, shall be
-reported by `doctor` by entry name, shall be installed by
-`toolchain install --system` with the other missing packages and shall be refused
-by `toolchain run`. The generated workflow shall not depend on the opt-in.
+`house.toolchains`. An entry with a `toolchain` field shall be selected when the
+repository lists that name, or for the `platform-tests` profile, whose tests of
+House build cross probes. It shall declare neither providers nor profiles. An
+entry shall declare exactly one of `executable` and `file`. A `file` entry is an
+absolute path that its `apt` package installs: it shall declare no version,
+shall need `apt`, shall be present when the file exists, shall be reported by
+`doctor` by entry name, shall be installed by `toolchain install --system` with
+the other missing packages and shall be refused by `toolchain run`. The
+generated workflow shall not depend on the opt-in. The CMake files and tree
+profiles that use these tools are AR-37's.
 
 **AR-27** — Generated CI shall cache apt packages for tool preparation. Each job
 shall resolve a key with `toolchain packages --hash`, the SHA-256 of the apt
@@ -251,8 +254,8 @@ and `Dir::State::lists=DIR/lists` to `apt-get`; without it the commands shall be
 unchanged. When `DIR/lists` holds package lists, install shall skip
 `apt-get update`, and shall run `update` and install again if the first install
 fails. A warning in tool output shall still fail preparation. With
-`--group GROUP`, install and `packages` shall leave out the entries that a
-`toolchain` field selects unless the group has an applicable gate other than
+`--group GROUP`, install and `packages` shall leave out the entries that the
+opt-in alone selects unless the group has an applicable gate other than
 `api-docs`, `commits`, `deviations`, `doc-links`, `format`, `spdx` and
 `synced-files`; a group with `prepare` commands shall select every tool.
 Each `apt-get` command shall run as
@@ -367,7 +370,8 @@ into an excluded path still resolves; configuration inputs, which are the
 `.lintignore` file, the files `optional` reads and the consumer
 `CMakeLists.txt` presence checks; and the register that the `deviations` gate
 reads. `.lintignore` shall keep its behaviour, narrowing compile-db and lint
-only, and shall apply beside `exclude`.
+only, and shall apply beside `exclude`. The build inputs that AR-38 dates are
+not owned files judged by a gate, and include excluded paths.
 
 `check --list` and every `check` run shall write one line per entry to standard
 error, before any gate output, in the form
@@ -539,6 +543,80 @@ The key shall be `house-fuzz-<runner image>-<job index>-<run ID>-<run attempt>`,
 restored by the prefix that ends after the job index. A workflow with this job
 shall also declare the schedule `17 3 * * 4`, on which only this job runs.
 
+**AR-37** — House shall supply, with no SDK or board setup:
+
+- `cxx/cmake/arm-none-eabi.cmake`, a CMake toolchain file for
+  `arm-none-eabi-gcc` and `arm-none-eabi-g++`. A project that enables C++ alone
+  shall configure with the profiles' arguments without a warning.
+- `house.cross`, the tree profiles `cortex_m33`, tree `cross-m33`, and
+  `cortex_m0plus`, tree `cross-m0plus`. Each is a `Release` build that names the
+  toolchain file of the pinned House and passes one set of core flags as
+  `CMAKE_C_FLAGS`, `CMAKE_CXX_FLAGS`, `CMAKE_ASM_FLAGS` and
+  `CMAKE_EXE_LINKER_FLAGS`; the Cortex-M33 flags end with
+  `-mfloat-abi=softfp`. A profile gives clang-tidy the cross compiler's system
+  include directories. Without `arm-none-eabi-g++` the tree shall be disabled,
+  without an error. A repository opts in with a `[[trees]]` row.
+- `house_cxx_declare_probe_option(<prefix>)`, which declares
+  `<prefix>_ENABLE_FIRMWARE_PROBE`, on by default only for a top-level
+  cross-compiling build.
+- `house_cxx_add_cross_probe(<name> PACKAGE <package> SOURCE <file>...
+  [LIBRARIES ...])`, which builds `<name>.elf` from the sources and House's
+  syscall stub as C++20 with `<package>_strict`, the libraries, no exceptions
+  and RTTI in C++, and the `nosys` specs, so that a symbol that newlib and
+  libnosys do not define fails the link. Missing or unknown arguments and a
+  build that is not cross-compiling shall be configuration errors.
+
+**AR-38** — `house.toml` may hold `[[footprint]]` rows, each with exactly
+`name`, a nonempty unique string; `tree`, declared under `[[trees]]`; `image`, a
+relative path inside that tree's directory; and `ram_kib` and `flash_kib`,
+positive integers. A family file shall not set them, and anything else shall
+make the configuration malformed, as shall rows without the `cxx` language. With
+at least one row, House shall register the gate `footprint` in the group
+`firmware`. Rows shall make that group exist without a `[groups]` entry, and a
+`[[gates]]` entry named `footprint` beside them shall be refused.
+
+The gate shall read each image's sections with `arm-none-eabi-objdump -h`. Flash
+is every `LOAD` section. Static RAM is every `ALLOC` section except a read-only
+load image at its load address, `.heap` and the `.stack` sections. An image over
+either budget is a finding (CXX-11.6). A missing image, an image older than a
+source, an image without a `LOAD` section and a missing or failing `objdump`
+shall be unavailable; one image's shall not hide the verdict on another, and a
+finding shall take precedence. A source is a file that git tracks or does not
+ignore, with a suffix of the C++ provider or `.S`, `.s`, `.def`, `.inc`, `.in`,
+`.ld` or `.cmake`, or named `CMakeLists.txt`, `house.exclude` notwithstanding;
+the file of each module a `[[trees]]` profile names; and the pinned House's
+`house/cross.py` and `cxx/cmake/` files. `house.toml` is not a source.
+
+Where no `ci.require` row names `firmware` and rows exist, its job shall have no
+matrix and run `python3 dev.py build --tree <tree>` once for each budgeted tree
+as preparation.
+
+**AR-39** — `house_cxx_add_refusal_test(<name> PACKAGE <package> SOURCE <file>
+EXPECT <text> [DEFINITIONS ...] [OPTIONS ...] [LIBRARIES ...])` shall add a
+C++20 object library outside the default build and the compile database, linked
+to `<package>_strict`, and a CTest test of that name that holds a resource lock
+on the build tree. The test shall pass only when the target fails to build and
+the message of a compiler error at a line of a source contains the literal text
+`EXPECT`, read in the C locale. Such an error reads `<file>:<line>: error:`,
+with an optional column. A fatal error, an error of the build tool or the
+compiler driver, the file path before `error:` and the compiler's source excerpt
+shall not count. A missing or empty input, a successful build and any other
+failure shall fail it.
+
+**AR-40** — `house_cxx_strict_consumer(<target>)`, from
+`cxx/cmake/house_consumer.cmake`, shall set `NO_SYSTEM_FROM_IMPORTED` on the
+target, so that the include directories of imported targets are not system
+directories, and compile the target's own sources with the warnings of
+`house_cxx_add_strict_target` and `-Werror`, keeping their other options.
+Sources that reach the target through a link interface shall keep their own
+options. An unknown target, a target without sources, a generator-expression
+source and an extra argument shall be configuration errors. Including the file
+shall define functions only and need neither `house.cmake` nor a build context.
+A directory that a package itself exports as a system directory stays one. The
+consumer gate shall pass `CMAKE_MODULE_PATH` to every consumer project: the
+value that the profile, `BUILD_ARGS` or the case passes as an argument, if any,
+then the pinned House's `cxx/cmake`.
+
 ## Traceability matrix
 
 The rows name the tests and the criteria below.
@@ -569,7 +647,7 @@ The rows name the tests and the criteria below.
 | AR-23 | `test_workflow.py` and `test_matrix_axes.py` render include matrices; refuse malformed ones, lint matrices that miss a lint tree or name an unknown one, and `lint_tree` in `include` beside a list axis; drop cells and values for absent tree types; give include cells without `compiler` empty CC and CXX; and configure an empty BUILD_TYPE as unset; `test_lint_selection.py` runs one lint instance per selection, lists the rest as N/A, refuses unknown names and leaves other gates alone. |
 | AR-24 | `test_configure_only_merges_databases_without_build_evidence` and `test_configure_only_replaces_earlier_build_evidence` check the merged database, absent build outputs, incomplete evidence and a passing lint. |
 | AR-25 | `test_cmake_context.py` configures real projects: the first context wins and records the properties, with the bare commit as `HOUSE_CXX_REVISION` for clean, dirty and unversioned roots; compatible older pins reuse it; a different major or 0.x minor, a newer request, a malformed version and empty arguments fail naming both pins; overrides report clean, dirty and unversioned state, including a dirty root at the pinned commit; a selected root that is not the loaded House module, or a second copy loaded beside it, fails naming both directories; before `project()` the source directory names the caller; dependencies declare once, whatever the name's case, with a later pin reported, accept 40- and 64-digit IDs, refuse malformed IDs, missing or extra arguments and CMake before 3.16, report and populate a source override, and fetch a repository that has a submodule without the submodule under each combination of includer minimum version (3.10, 3.24 and 3.30, which selects direct population) and CMP0097 setting; install propagation follows the option; the bootstrap prefers a parent context, then `infra`, then a fetch of the pinned commit rather than the repository head, without submodules, and refuses a pin newer than the parent. `test_bootstrap.py` checks the rendered pin, version and repository, the opt-in, `sync --check` and `synced-files` drift and tracking, stale pins and versions, the version read from the pinned commit and not the working tree, and the refusals of a missing pinned commit, unsafe platform, malformed version and repository; `test_cmake_context.py` also configures the bootstrap with a chosen root at, above and with a missing, malformed or misplaced version (checkout and fetch), and with a parent's root left unchecked; `test_cmake.py` checks that both modules define only, apart from one internal property. `test_cmake_context.py` also checks that `house_context.cmake` refuses to load alone, that a House copy inside another repository and a symlinked root are reported correctly, malformed context revisions, empty `house_cxx_make_available` and `house_cxx_propagate_install` calls, that propagation leaks no variables, that the bootstrap leaves none and cannot collide with a parent dependency named `house`, and the accepted and failing `pyproject.toml` forms, including CRLF and semicolons. `test_bootstrap.py` checks the refused repository URL forms. |
-| AR-26 | `test_toolchain.py` selects the three `arm-none-eabi` entries only with the opt-in, whatever the languages and profiles; names their package files and packages; refuses an entry with both or neither of `executable` and `file`, a `toolchain` entry with providers or profiles, a relative `file`, a `file` entry with a version or package and one without `apt`; reports present and missing cross entries by name from `doctor`; names missing file entries without `--system` and installs their packages with it; and refuses `toolchain run` of a file entry. `test_config.py` checks the default, the list form, the refusal in a family file and the unknown name. `test_workflow.py` renders the same workflow with and without the opt-in. |
+| AR-26 | `test_toolchain.py` selects the three `arm-none-eabi` entries with the opt-in or the `platform-tests` profile and not otherwise, whatever the languages; names their package files and packages; refuses an entry with both or neither of `executable` and `file`, a `toolchain` entry with providers or profiles, a relative `file`, a `file` entry with a version or package and one without `apt`; reports present and missing cross entries by name from `doctor`; names missing file entries without `--system` and installs their packages with it; and refuses `toolchain run` of a file entry. `test_config.py` checks the default, the list form, the refusal in a family file and the unknown name. `test_workflow.py` renders the same workflow with and without the opt-in. |
 | AR-27 | `test_apt_cache.py` renders the pinned restore and save steps, the key of runner image, ISO week and package digest, run as a shell script to give a key with the week and an empty key for an empty digest, and the save condition that excludes an exact hit; checks that the digest follows the package list and pinned versions and is empty when nothing is missing; checks the `apt-get` arguments with and without the cache directory, the skipped `update` for cached lists and the update and retry after a failed install; checks that a warning in the first install from cached lists fails at once, with no update and no second install, and that a warning still fails preparation; selects cross entries by the gates of a group, with a repository gate and `prepare` selecting them; and checks through `toolchain_command` that `--group` selects the packages and digest and that `--apt-cache` reaches install expanded and absolute; checks each `apt-get` argument list under `timeout`, with and without `sudo` and a cache directory; one further attempt after a pause for a failed command, including exit status 124; failure after two; one attempt for a warning with status 0 or 1; `--retries 0` and the further attempt for pip; and `timeout-minutes` on the preparation step alone. No test sleeps. |
 | AR-28 | `test_tidy_cache.py` reuses clean results from a flat store, keeps stale entries without hitting them, and misses on a changed dependency, `NOLINT` comment, marker for a file that appears, shadowing header, changed preprocessed output, new `.clang-tidy` above a dependency or changed one in a parent directory, response file, configuration, version, analyser binary, cache format, argument, profile environment or compile entry; checks the folded, dependency-free probe command on the pinned driver with its resource directory, analyser macro, `-v` and path as invoked, the target and driver mode inferred from compiler names, files found only by `__has_include`, marker unescaping, reported configuration files, the analyser's own option names and response files, and the tool identity, including libLLVM beside a resolved libclang-cpp; checks that the LLVM release the program-name rules follow is the one `config/.clang-version` pins; analyses without storing, naming each reason and count in one `uncached:` line, for configured extra arguments, a leading target or driver mode, an analyser response file or file system overlay, a Clang configuration file the probe reads, a bare compiler or one outside the driver's directory, an analyser in another directory, a missing driver, an unwritable directory, a key that is not UTF-8 and a command that cannot be preprocessed, while a trailing target and a relative compiler in the driver's directory stay cached; never records findings or a file edited during analysis; takes a relative directory from the checkout and expands `~`; and stays off when unset or empty. In `test_language_gates.py`, `test_tidy_cache_reuses_real_clean_results` hits on a second real run and misses after a `NOLINT` edit; `test_tidy_cache_key_follows_real_shadowing_and_has_include`, `test_tidy_cache_key_follows_a_file_reached_only_under_the_analyser` and `test_tidy_cache_probe_sees_what_clang_tidy_sees_for_a_gcc_named_entry` repeat key checks with the pinned Clang, the last for `g++` and `arm-none-eabi-g++` entries beside the driver; `test_tidy_cache_leaves_a_compiler_with_its_own_gcc_uncached` shows clang-tidy searching a GCC installation beside a linked `g++` that the cache then leaves uncached, and `test_tidy_cache_probe_searches_from_the_drivers_path_as_invoked` shows the probe finding the same installation and the analyser's resource directory through a linked driver. `test_tidy_cache_leaves_an_explicit_clang_configuration_uncached` and `test_tidy_cache_leaves_a_default_clang_configuration_uncached` show clang-tidy reporting `-Wshadow` from a `--config` file in the entry and from `clang++.cfg` beside a linked `clang++`, which the cache then leaves uncached, and `test_tidy_cache_leaves_an_analyser_file_system_overlay_uncached` shows the cache leaving a run with `--vfsoverlay` uncached with the pinned tools. `test_workflow.py` checks the step order, the pinned restore and save steps, the key script's runner, week, cell and commit, the event and exact-hit conditions, the variable on the check, the scheduled lint run, and the absence of the cache from weekly lint, Python lint and other jobs. |
 | AR-29 | `test_exclude.py` checks that `Repo.tracked` omits exactly the paths a directory, glob, root-level glob and `**` glob name, with and without positive patterns and beside the platform path, never restores a path through a pattern, and that the default is empty; refuses each malformed value, including a backslash, a separator character, a control character and surrounding whitespace, naming `house.exclude`, and a family file that sets it; shows each pathspec environment switch leaving the owned-path listing, with and without a positive pattern, unchanged; shows the spdx gate passing when only an excluded path is defective and failing without the exclusion; shows `synced-files` unaffected by an exclusion of a synced file; shows `.lintignore` and `exclude` narrowing the lintable sources together and an exclusion never switching off `.lintignore` or an optional input, an indexed optional input missing from the tree being unreadable, and an exclusion of a consumer directory leaving `consumer_sources` and `case_sources` unchanged; shows doc-links not reading an excluded Markdown file while a link into it resolves; checks the lines printed to standard error for `check --list` and a run, their absence without entries, the unchanged header at the start of `--list` standard output and the announcement before any gate output; and checks the deviations gate for a missing file, a missing row, an entry that appears in only one row, a row that names the entry outside its Scope cell, a fenced example table, a fence that only the same character at least as long closes, a whitespace-only register, a table without a `Check` header, a data row reading `Scope`, a register under an excluded path, no lowered ceiling written while a finding stands and a complete register, and its unchanged result with no entries. |
@@ -581,6 +659,10 @@ The rows name the tests and the criteria below.
 | AR-34 | [Tests and criteria](#ar-34-verification) |
 | AR-35 | [Tests and criteria](#ar-35-verification) |
 | AR-36 | [Tests and criteria](#ar-36-verification) |
+| AR-37 | [Tests and criteria](#ar-37-verification) |
+| AR-38 | [Tests and criteria](#ar-38-verification) |
+| AR-39 | [Tests and criteria](#ar-39-verification) |
+| AR-40 | [Tests and criteria](#ar-40-verification) |
 
 ### AR-1 verification
 
@@ -1157,3 +1239,117 @@ The remotes are local repositories.
   `test_the_failing_inputs_are_printed`;
   the job's steps, keys and conditions, and each `fuzz-corpus` action against a
   local cache list.
+
+### AR-37 verification
+
+The tests that compile are skipped where `arm-none-eabi-g++` is absent.
+
+- `test_cross.py`:
+  `test_a_missing_compiler_disables_the_tree_without_failing`,
+  `test_the_tree_is_a_release_build_with_the_core_flags_and_toolchain`,
+  `test_system_includes_become_clang_tidy_arguments`,
+  `test_an_unreadable_search_list_gives_no_arguments`,
+  `test_each_tree_is_configured_for_its_own_core` and
+  `test_the_module_trees_are_the_two_cores`;
+  the profiles without a compiler.
+- `test_cross.py`:
+  `test_a_repository_opts_in_to_the_trees`;
+  a checkout with a pinned House lists the trees, declared by itself or by its
+  family, with and without the compiler.
+- `test_cmake_cross.py`:
+  `test_the_toolchain_file_configures_without_a_warning`,
+  `test_a_probe_links_without_an_sdk_or_a_warning`,
+  `test_a_probe_is_compiled_as_cxx20`,
+  `test_a_root_path_hides_the_hosts_files`,
+  `test_a_probe_that_needs_an_undefined_function_does_not_link` and
+  `test_a_host_tree_of_the_same_project_has_no_probe`;
+  real cross builds of both cores.
+- `test_cmake.py`:
+  `test_the_documented_probe_example_links`.
+- `test_cmake_cross.py`:
+  `test_the_probe_option_is_on_only_for_a_cross_build`,
+  `test_the_probe_option_is_off_below_the_top_level_and_can_be_set` and
+  `test_probe_refusals_name_the_fault`.
+
+### AR-38 verification
+
+`test_footprint.py` chooses the `objdump` output, except in the real run.
+
+- `test_a_malformed_row_is_refused`, `test_a_family_cannot_set_budgets`,
+  `test_rows_make_the_firmware_group_exist`,
+  `test_a_declared_firmware_group_stays_valid_without_rows`,
+  `test_without_rows_there_is_no_firmware_group`,
+  `test_an_own_footprint_gate_beside_rows_is_refused_by_name`,
+  `test_an_own_footprint_gate_without_rows_works`,
+  `test_the_gate_is_registered_only_with_rows`,
+  `test_rows_without_cxx_are_refused`,
+  `test_the_runner_lists_the_gate`, `test_an_argument_is_refused`,
+  `test_the_gate_runs_after_the_builds_in_a_group_of_its_own` and
+  `test_a_declared_group_keeps_its_place`;
+  configuration, registration and selection.
+- `test_sections_count_ram_and_flash_by_placement`,
+  `test_sections_leave_heap_and_stack_out_of_ram`,
+  `test_only_a_read_only_load_section_at_its_load_address_is_not_ram`,
+  `test_a_read_only_section_that_is_not_loaded_is_ram`,
+  `test_the_gate_reads_the_section_headers_through_objdump`,
+  `test_an_image_within_both_budgets_passes` and
+  `test_over_budget_fails_with_a_finding`; measurement and budgets.
+- `test_a_missing_image_cannot_run`,
+  `test_an_image_older_than_a_source_cannot_run`,
+  `test_other_files_do_not_make_an_image_stale`,
+  `test_an_excluded_source_still_makes_an_image_stale`,
+  `test_every_declared_profile_module_counts`,
+  `test_a_profile_module_that_fails_to_import_cannot_run`,
+  `test_the_pinned_house_files_count`,
+  `test_the_image_is_found_under_the_build_root`,
+  `test_an_image_without_loaded_sections_cannot_run`,
+  `test_objdump_missing_from_path_cannot_run`,
+  `test_an_objdump_that_fails_cannot_run`,
+  `test_an_objdump_that_cannot_start_cannot_run` and
+  `test_an_unavailable_image_hides_no_other_verdict`;
+  the unavailable cases.
+- `test_the_default_row_builds_each_budgeted_tree_once` and
+  `test_a_row_replaces_the_default_firmware_row`; the generated job.
+- `test_a_real_cross_probe_is_built_and_measured`; both profiles, the toolchain
+  file, the probe and the gate, where `arm-none-eabi-g++` is present.
+
+### AR-39 verification
+
+- `test_cmake_refusal.py`:
+  `test_the_expected_refusal_passes_with_literal_text`,
+  `test_strict_warnings_refuse_a_discarded_result`,
+  `test_quotes_are_those_of_the_c_locale`,
+  `test_coloured_diagnostics_are_read`, `test_options_reach_the_probe`,
+  `test_a_diagnostic_without_a_column_is_read`,
+  `test_libraries_reach_the_probe`,
+  `test_a_build_that_succeeds_fails_the_test`,
+  `test_a_build_that_fails_for_another_reason_fails_the_test`,
+  `test_an_error_of_the_build_tool_fails_the_test`,
+  `test_the_refused_source_is_compiled_as_cxx20`,
+  `test_helper_refusals_name_the_fault`,
+  `test_the_script_needs_every_input` and
+  `test_the_script_refuses_an_empty_expected_text`;
+  real projects run with CTest.
+- `test_cmake.py`:
+  `test_the_documented_refusal_example_passes`.
+
+### AR-40 verification
+
+- `test_cmake_consumer.py`:
+  `test_a_header_defect_passes_without_the_helper`,
+  `test_the_helper_finds_a_header_defect`,
+  `test_vendor_sources_keep_their_own_options`,
+  `test_the_warnings_are_those_of_the_strict_target`,
+  `test_later_sources_and_other_options_are_kept`,
+  `test_a_target_of_another_directory_is_reached`,
+  `test_helper_refusals_name_the_fault` and
+  `test_the_include_defines_functions_only`;
+  a consumer of an installed package.
+- `test_consumer.py`:
+  `test_a_consumer_includes_the_helper_from_the_gates_module_path`,
+  `test_a_case_consumer_gets_the_module_path_too`,
+  `test_houses_modules_follow_a_module_path_already_set`,
+  `test_a_consumer_keeps_its_own_module_path` and
+  `test_a_consumer_that_reads_no_module_path_prints_no_warning`.
+- `test_cmake.py`:
+  `test_the_documented_consumer_example_builds`.

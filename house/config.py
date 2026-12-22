@@ -23,6 +23,8 @@ GROUPS = (
     "online",
     "fuzz",
 )
+# The group of the footprint gate; it exists only with `[[footprint]]` rows.
+FIRMWARE = "firmware"
 IDENTIFIER = re.compile(r"[a-z][a-z0-9_-]*")
 URL_TAIL = r"[A-Za-z0-9._~:/@+%=?&#-]+"
 URL = re.compile(
@@ -285,6 +287,15 @@ def ci_prepare(requirement):
         problem(label, "each command must be a single-line string")
 
 
+def known_groups(config):
+    """Return House's groups, the declared ones and `firmware` with budgets."""
+    return (
+        *GROUPS,
+        *config["groups"],
+        *((FIRMWARE,) if config.get("footprint") else ()),
+    )
+
+
 def declared_gate(gate, seen, groups):
     keys(gate, {"name", "module", "group", "repair"}, "gates")
     name = text(gate.get("name"), "gates.name")
@@ -296,7 +307,7 @@ def declared_gate(gate, seen, groups):
     if "repair" in gate:
         text(gate["repair"], "gates.repair")
     group = text(gate.get("group"), "gates.group")
-    if group not in {*GROUPS, *groups}:
+    if group not in groups:
         problem("gates.group", f"unknown group {gate.get('group')!r}")
 
 
@@ -308,7 +319,7 @@ def extensions(config):
         strings(members, f"groups.{name}")
     seen = set()
     for gate in rows(config.setdefault("gates", []), "gates"):
-        declared_gate(gate, seen, groups)
+        declared_gate(gate, seen, known_groups(config))
     seen = set()
     for tree in rows(config.setdefault("trees", []), "trees"):
         keys(tree, {"name", "profile"}, "trees")
@@ -321,6 +332,37 @@ def extensions(config):
             text(tree.get("profile"), "trees.profile"),
         ):
             problem("trees.profile", "expected module:attribute")
+
+
+FOOTPRINT_KEYS = ("name", "tree", "image", "ram_kib", "flash_kib")
+
+
+def footprint_settings(config):
+    """Validate the image budgets of the footprint gate (AR-38)."""
+    found = rows(config.setdefault("footprint", []), "footprint")
+    if found and "cxx" not in config["house"]["languages"]:
+        problem("footprint", "needs the cxx language in house.languages")
+    trees = {tree["name"] for tree in config["trees"]}
+    names = set()
+    for row in found:
+        keys(row, FOOTPRINT_KEYS, "footprint")
+        name = text(row.get("name"), "footprint.name")
+        if name in names:
+            problem("footprint.name", f"duplicate name {name!r}")
+        names.add(name)
+        label = f"footprint.{name}"
+        if text(row.get("tree"), f"{label}.tree") not in trees:
+            problem(f"{label}.tree", f"{row['tree']!r} is not declared under [[trees]]")
+        row["image"] = relative(row.get("image"), f"{label}.image")
+        for key in ("ram_kib", "flash_kib"):
+            if type(row.get(key)) is not int or row[key] <= 0:
+                problem(f"{label}.{key}", "expected a positive integer")
+    if found and any(gate["name"] == "footprint" for gate in config["gates"]):
+        problem(
+            "gates.name",
+            "'footprint' is House's gate for [[footprint]] rows; remove the "
+            "[[gates]] entry or the rows",
+        )
 
 
 def ci_image(ci):
@@ -395,7 +437,7 @@ def ci_settings(config):
             "ci.require",
         )
         group = text(requirement.get("group"), "ci.require.group")
-        if group not in {*GROUPS, *config["groups"]}:
+        if group not in known_groups(config):
             problem("ci.require.group", f"unknown group {requirement.get('group')!r}")
         if group in seen:
             problem("ci.require.group", "duplicate requirement for group")
@@ -494,6 +536,7 @@ def validate(raw):
             "ci",
             "sync",
             "context",
+            "footprint",
         },
         "root",
     )
@@ -534,6 +577,7 @@ def validate(raw):
         )
     packages(config)
     extensions(config)
+    footprint_settings(config)
     case_trees(config)
     ci_settings(config)
     sync_settings(config)

@@ -85,41 +85,8 @@ function(house_cxx_add_strict_target HOUSE_CXX_ARG_NAME)
 
     add_library(${HOUSE_CXX_ARG_NAME} INTERFACE)
 
-    set(HOUSE_CXX_STRICT_WARNINGS
-        -Wall
-        -Wextra
-        -Wpedantic
-        -Wshadow
-        -Wconversion
-        -Wsign-conversion
-        -Wformat=2
-        -Werror=format-security
-        -Wimplicit-fallthrough
-        -Wnull-dereference
-        -Wdouble-promotion
-        -Wcast-qual
-        -Wcast-align
-        -Wundef
-        -Wunused
-        -Wmisleading-indentation
-    )
-
-    set(HOUSE_CXX_STRICT_WARNINGS_CXX
-        -Wold-style-cast
-        -Woverloaded-virtual
-        -Wnon-virtual-dtor
-        -Wextra-semi
-    )
-
-    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-        list(APPEND HOUSE_CXX_STRICT_WARNINGS
-            -Wduplicated-cond
-            -Wduplicated-branches
-            -Wlogical-op
-            -Wtrampolines
-        )
-        list(APPEND HOUSE_CXX_STRICT_WARNINGS_CXX -Wuseless-cast)
-    endif()
+    _house_cxx_warning_flags(HOUSE_CXX_STRICT_WARNINGS
+                             HOUSE_CXX_STRICT_WARNINGS_CXX)
 
     if(HOUSE_CXX_STRICT_WERROR)
         list(APPEND HOUSE_CXX_STRICT_WARNINGS -Werror)
@@ -1020,6 +987,103 @@ macro(house_cxx_declare_install_option HOUSE_CXX_ARG_PREFIX)
         ${${HOUSE_CXX_ARG_PREFIX}_ENABLE_INSTALL_DEFAULT})
 endmacro()
 
+macro(house_cxx_declare_probe_option HOUSE_CXX_ARG_PREFIX)
+    _house_cxx_no_extra_arguments("house_cxx_declare_probe_option" ${ARGN})
+    set(${HOUSE_CXX_ARG_PREFIX}_ENABLE_FIRMWARE_PROBE_DEFAULT OFF)
+    if(PROJECT_IS_TOP_LEVEL AND CMAKE_CROSSCOMPILING)
+        set(${HOUSE_CXX_ARG_PREFIX}_ENABLE_FIRMWARE_PROBE_DEFAULT ON)
+    endif()
+    option(${HOUSE_CXX_ARG_PREFIX}_ENABLE_FIRMWARE_PROBE
+           "Build the cross probe"
+           ${${HOUSE_CXX_ARG_PREFIX}_ENABLE_FIRMWARE_PROBE_DEFAULT})
+endmacro()
+
+# A cross probe is a freestanding image that exists to be measured and to prove
+# that headers stand alone. Nothing runs it. It links without an SDK: any symbol
+# that newlib and libnosys do not define, such as an SDK, RTOS or thread
+# function, fails the link (AR-37).
+#
+# libnosys stubs warn at link time. --defsym binds each name to the stub in
+# cross_probe_stub.cpp without a C++ declaration of a C library name. GNU ld
+# documents binding a symbol to an existing symbol's address:
+# https://sourceware.org/binutils/docs-2.45/ld/Options.html (--defsym).
+# Calls through a bound function name are UNCONFIRMED; probes never run.
+# _sbrk and _exit stay with nosys.
+function(house_cxx_add_cross_probe HOUSE_CXX_ARG_NAME)
+    cmake_parse_arguments(HOUSE_CXX_CP "" "PACKAGE" "SOURCE;LIBRARIES" ${ARGN})
+    _house_cxx_check_arguments(HOUSE_CXX_CP "house_cxx_add_cross_probe(${HOUSE_CXX_ARG_NAME})")
+    if(NOT HOUSE_CXX_CP_PACKAGE OR NOT HOUSE_CXX_CP_SOURCE)
+        message(FATAL_ERROR
+            "house_cxx_add_cross_probe(${HOUSE_CXX_ARG_NAME}): PACKAGE and "
+            "SOURCE are both required")
+    endif()
+    if(NOT CMAKE_CROSSCOMPILING)
+        message(FATAL_ERROR
+            "house_cxx_add_cross_probe(${HOUSE_CXX_ARG_NAME}): this build is not "
+            "cross-compiling; guard the call with the option that "
+            "house_cxx_declare_probe_option declares")
+    endif()
+
+    add_executable(${HOUSE_CXX_ARG_NAME} ${HOUSE_CXX_CP_SOURCE}
+        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/cross_probe_stub.cpp")
+    set_target_properties(${HOUSE_CXX_ARG_NAME} PROPERTIES SUFFIX ".elf")
+    target_compile_features(${HOUSE_CXX_ARG_NAME} PRIVATE cxx_std_20)
+    target_link_libraries(${HOUSE_CXX_ARG_NAME} PRIVATE
+        ${HOUSE_CXX_CP_PACKAGE}_strict ${HOUSE_CXX_CP_LIBRARIES})
+    target_compile_options(${HOUSE_CXX_ARG_NAME} PRIVATE
+        $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions>
+        $<$<COMPILE_LANGUAGE:CXX>:-fno-rtti>)
+    target_link_options(${HOUSE_CXX_ARG_NAME} PRIVATE --specs=nosys.specs)
+    foreach(HOUSE_CXX_CP_SYSCALL IN ITEMS _chown _close _execve _fork _fstat
+            _getentropy _getpid _gettimeofday _isatty _kill _link _lseek _open
+            _read _readlink _stat _symlink _times _unlink _wait _write)
+        target_link_options(${HOUSE_CXX_ARG_NAME} PRIVATE
+            LINKER:--defsym=${HOUSE_CXX_CP_SYSCALL}=house_cxx_probe_unsupported)
+    endforeach()
+endfunction()
+
+# A refusal test builds a source that must not compile (AR-39). The caller also
+# compiles the same source without the definition as an ordinary target, so
+# that the probe is known to be sound.
+function(house_cxx_add_refusal_test HOUSE_CXX_ARG_NAME)
+    # PARSE_ARGV keeps a ';' or a bracket inside one value.
+    cmake_parse_arguments(PARSE_ARGV 1 HOUSE_CXX_RT ""
+        "PACKAGE;SOURCE;EXPECT" "DEFINITIONS;OPTIONS;LIBRARIES")
+    _house_cxx_check_arguments(HOUSE_CXX_RT "house_cxx_add_refusal_test(${HOUSE_CXX_ARG_NAME})")
+    if(NOT HOUSE_CXX_RT_PACKAGE OR NOT HOUSE_CXX_RT_SOURCE
+       OR NOT DEFINED HOUSE_CXX_RT_EXPECT OR HOUSE_CXX_RT_EXPECT STREQUAL "")
+        message(FATAL_ERROR
+            "house_cxx_add_refusal_test(${HOUSE_CXX_ARG_NAME}): PACKAGE, SOURCE "
+            "and a nonempty EXPECT are all required")
+    endif()
+
+    add_library(${HOUSE_CXX_ARG_NAME} OBJECT EXCLUDE_FROM_ALL
+        ${HOUSE_CXX_RT_SOURCE})
+    # The failing variant stays out of the compile database, so that target
+    # order cannot select it as an analyser's command for the source.
+    set_target_properties(${HOUSE_CXX_ARG_NAME} PROPERTIES
+        EXPORT_COMPILE_COMMANDS OFF)
+    target_compile_features(${HOUSE_CXX_ARG_NAME} PRIVATE cxx_std_20)
+    target_link_libraries(${HOUSE_CXX_ARG_NAME} PRIVATE
+        ${HOUSE_CXX_RT_PACKAGE}_strict ${HOUSE_CXX_RT_LIBRARIES})
+    target_compile_definitions(${HOUSE_CXX_ARG_NAME} PRIVATE
+        ${HOUSE_CXX_RT_DEFINITIONS})
+    target_compile_options(${HOUSE_CXX_ARG_NAME} PRIVATE ${HOUSE_CXX_RT_OPTIONS})
+
+    # The expected text goes through a file, which no quoting rule touches.
+    set(HOUSE_CXX_RT_FILE
+        "${CMAKE_CURRENT_BINARY_DIR}/${HOUSE_CXX_ARG_NAME}.expect")
+    file(WRITE "${HOUSE_CXX_RT_FILE}" "${HOUSE_CXX_RT_EXPECT}")
+    add_test(NAME ${HOUSE_CXX_ARG_NAME}
+        COMMAND ${CMAKE_COMMAND} "-DBUILD_DIR=${CMAKE_BINARY_DIR}"
+                -DTARGET=${HOUSE_CXX_ARG_NAME}
+                "-DEXPECT_FILE=${HOUSE_CXX_RT_FILE}"
+                -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/expect_refusal.cmake")
+    # One build of the tree at a time.
+    set_tests_properties(${HOUSE_CXX_ARG_NAME} PROPERTIES
+        RESOURCE_LOCK house_cxx_build_tree)
+endfunction()
+
 macro(_house_cxx_probe_fuzzer)
     include(CheckCXXCompilerFlag)
     set(HOUSE_CXX_FZ_SAVED_REQUIRED "${CMAKE_REQUIRED_FLAGS}")
@@ -1113,3 +1177,4 @@ macro(house_cxx_declare_enum_option HOUSE_CXX_ARG_PREFIX)
 endmacro()
 
 include("${CMAKE_CURRENT_LIST_DIR}/house_context.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/house_warnings.cmake")

@@ -1,11 +1,8 @@
 # Future work
 
-## FW-1: shared cross-target build files
+## FW-1 — Built
 
-The `arm-none-eabi` CMake toolchain file and the Cortex-M tree profiles live in
-a consuming repository. House may take them, so that several repositories reuse
-one copy instead of each keeping its own. House declares only the
-`arm-none-eabi` tools that `toolchain install` provides (AR-26).
+House supplies the toolchain file, the tree profiles and the probe (AR-37).
 
 ## FW-2 — The Python tier's rules that take no deviation
 
