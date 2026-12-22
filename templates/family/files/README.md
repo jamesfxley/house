@@ -12,9 +12,9 @@ The public modules and their source directories belong here.
 
 The commands for each supported build and test environment belong here.
 
-Run `python3 dev.py check --ci` after initialising recursive submodules. Prepare
-declared tools explicitly with `python3 dev.py toolchain install`. Python
-families add `--profile tests`, then run
+Run `python3 dev.py check` after initialising recursive submodules; it runs every
+applicable offline gate, lint included. Prepare declared tools explicitly with
+`python3 dev.py toolchain install`. Python families add `--profile tests`, then run
 `python3 dev.py toolchain run pytest -W error`. C++ families use
 `python3 dev.py build` and `python3 dev.py gate consumer`. On Windows use
 `python3` or the optional `py -3` launcher.

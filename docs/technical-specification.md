@@ -101,7 +101,10 @@ that, from the first dotted number, then from the first integer.
 **AR-13** — Init preserves nonempty destinations, uses a clean local platform
 commit and one submodule pin per level, and emits owned community policy,
 LF attributes, indexed sources and deterministic provider-selected configuration.
-A Python-only family needs no C++ copies or CI allowances. A family may pin an
+A Python-only family needs no C++ copies or CI allowances. A C++ scaffold is a
+single-module package with the layout and umbrella target of CXX-13.1, whose build
+fails when its version constants differ from the version of its CMake project
+(CXX-13.5). A family may pin an
 infrastructure checkout at a chosen path with the platform nested inside it;
 templates then render that platform path, and a template that hardcodes the
 default path is refused. A pin path that is empty, or that equals or lies
@@ -634,7 +637,6 @@ The rows name the tests and the criteria below.
 | AR-9 | [Tests and criteria](#ar-9-verification) |
 | AR-10 | [Tests and criteria](#ar-10-verification) |
 | AR-11 | [Tests and criteria](#ar-11-verification) |
-| AR-12 | [Tests and criteria](#ar-12-verification) |
 | AR-13 | [Tests and criteria](#ar-13-verification) |
 | AR-15 | [Tests and criteria](#ar-15-verification) |
 | AR-16 | `test_ci_prepare.py` validates commands, checks ordered group-only rendering and unchanged output when absent, refuses edited/removed steps through synced-files, and proves family inheritance with repository group replacement. |
@@ -651,7 +653,6 @@ The rows name the tests and the criteria below.
 | AR-27 | `test_apt_cache.py` renders the pinned restore and save steps, the key of runner image, ISO week and package digest, run as a shell script to give a key with the week and an empty key for an empty digest, and the save condition that excludes an exact hit; checks that the digest follows the package list and pinned versions and is empty when nothing is missing; checks the `apt-get` arguments with and without the cache directory, the skipped `update` for cached lists and the update and retry after a failed install; checks that a warning in the first install from cached lists fails at once, with no update and no second install, and that a warning still fails preparation; selects cross entries by the gates of a group, with a repository gate and `prepare` selecting them; and checks through `toolchain_command` that `--group` selects the packages and digest and that `--apt-cache` reaches install expanded and absolute; checks each `apt-get` argument list under `timeout`, with and without `sudo` and a cache directory; one further attempt after a pause for a failed command, including exit status 124; failure after two; one attempt for a warning with status 0 or 1; `--retries 0` and the further attempt for pip; and `timeout-minutes` on the preparation step alone. No test sleeps. |
 | AR-28 | `test_tidy_cache.py` reuses clean results from a flat store, keeps stale entries without hitting them, and misses on a changed dependency, `NOLINT` comment, marker for a file that appears, shadowing header, changed preprocessed output, new `.clang-tidy` above a dependency or changed one in a parent directory, response file, configuration, version, analyser binary, cache format, argument, profile environment or compile entry; checks the folded, dependency-free probe command on the pinned driver with its resource directory, analyser macro, `-v` and path as invoked, the target and driver mode inferred from compiler names, files found only by `__has_include`, marker unescaping, reported configuration files, the analyser's own option names and response files, and the tool identity, including libLLVM beside a resolved libclang-cpp; checks that the LLVM release the program-name rules follow is the one `config/.clang-version` pins; analyses without storing, naming each reason and count in one `uncached:` line, for configured extra arguments, a leading target or driver mode, an analyser response file or file system overlay, a Clang configuration file the probe reads, a bare compiler or one outside the driver's directory, an analyser in another directory, a missing driver, an unwritable directory, a key that is not UTF-8 and a command that cannot be preprocessed, while a trailing target and a relative compiler in the driver's directory stay cached; never records findings or a file edited during analysis; takes a relative directory from the checkout and expands `~`; and stays off when unset or empty. In `test_language_gates.py`, `test_tidy_cache_reuses_real_clean_results` hits on a second real run and misses after a `NOLINT` edit; `test_tidy_cache_key_follows_real_shadowing_and_has_include`, `test_tidy_cache_key_follows_a_file_reached_only_under_the_analyser` and `test_tidy_cache_probe_sees_what_clang_tidy_sees_for_a_gcc_named_entry` repeat key checks with the pinned Clang, the last for `g++` and `arm-none-eabi-g++` entries beside the driver; `test_tidy_cache_leaves_a_compiler_with_its_own_gcc_uncached` shows clang-tidy searching a GCC installation beside a linked `g++` that the cache then leaves uncached, and `test_tidy_cache_probe_searches_from_the_drivers_path_as_invoked` shows the probe finding the same installation and the analyser's resource directory through a linked driver. `test_tidy_cache_leaves_an_explicit_clang_configuration_uncached` and `test_tidy_cache_leaves_a_default_clang_configuration_uncached` show clang-tidy reporting `-Wshadow` from a `--config` file in the entry and from `clang++.cfg` beside a linked `clang++`, which the cache then leaves uncached, and `test_tidy_cache_leaves_an_analyser_file_system_overlay_uncached` shows the cache leaving a run with `--vfsoverlay` uncached with the pinned tools. `test_workflow.py` checks the step order, the pinned restore and save steps, the key script's runner, week, cell and commit, the event and exact-hit conditions, the variable on the check, the scheduled lint run, and the absence of the cache from weekly lint, Python lint and other jobs. |
 | AR-29 | `test_exclude.py` checks that `Repo.tracked` omits exactly the paths a directory, glob, root-level glob and `**` glob name, with and without positive patterns and beside the platform path, never restores a path through a pattern, and that the default is empty; refuses each malformed value, including a backslash, a separator character, a control character and surrounding whitespace, naming `house.exclude`, and a family file that sets it; shows each pathspec environment switch leaving the owned-path listing, with and without a positive pattern, unchanged; shows the spdx gate passing when only an excluded path is defective and failing without the exclusion; shows `synced-files` unaffected by an exclusion of a synced file; shows `.lintignore` and `exclude` narrowing the lintable sources together and an exclusion never switching off `.lintignore` or an optional input, an indexed optional input missing from the tree being unreadable, and an exclusion of a consumer directory leaving `consumer_sources` and `case_sources` unchanged; shows doc-links not reading an excluded Markdown file while a link into it resolves; checks the lines printed to standard error for `check --list` and a run, their absence without entries, the unchanged header at the start of `--list` standard output and the announcement before any gate output; and checks the deviations gate for a missing file, a missing row, an entry that appears in only one row, a row that names the entry outside its Scope cell, a fenced example table, a fence that only the same character at least as long closes, a whitespace-only register, a table without a `Check` header, a data row reading `Scope`, a register under an excluded path, no lowered ceiling written while a finding stands and a complete register, and its unchanged result with no entries. |
-
 | AR-30 | `test_build_root.py` gives today's paths for an unset or empty variable; places each tree under `<root>/<key>`; expands a leading `~`; refuses a relative value, a file, a root that configuring cannot create, a tree that resolves outside the root through a symlink in the tree or in its parent, and, for lint, a compile entry in no tree; keeps the key stable for one checkout, different for two and the same through a symlinked checkout path; resolves one directory for the host and sanitize trees, configure and build, configure arguments, the compile database merge, build-warnings, lint's profile selection and arguments, and lint's per-tree database; leaves the tidy cache location alone; and prints the standard-error line only when the variable is set. |
 | AR-31 | `test_gtest_source.py` configures real projects against a stand-in GoogleTest that no download can produce: a matching `HOUSE_SOURCE` supplies the source, also when `FETCHCONTENT_SOURCE_DIR_GOOGLETEST` is given empty; a line naming another digest and a missing file stop configuration with the value and the expected line named; a relative value is refused; an explicit `FETCHCONTENT_SOURCE_DIR_GOOGLETEST` wins over a mismatching directory; an existing `GTest::gtest_main` target leaves the variable unread; and across reconfigures of one tree the cache entry stays empty, a broken file is refused and a changed directory is followed. |
 | AR-32 | [Tests and criteria](#ar-32-verification) |
@@ -871,7 +872,6 @@ The rows name the tests and the criteria below.
 - `test_workflow.py`:
   `test_permissions_follow_rendered_online_job`;
   extra read scopes appear only with an online job.
-
 - `test_workflow.py`:
   `test_every_rendered_job_and_step_is_non_advisory`;
   every job and step omits continue-on-error for Python and C++ renderings.
@@ -888,11 +888,14 @@ The rows name the tests and the criteria below.
   constant axes reach the job as literal variables, with literal BUILD_TYPE,
   CC and CXX, and a matrix in which moving its constant axes would change the
   cells, or whose entries are identical, keeps every axis.
-
 - `test_fuzz_run.py`:
   `test_every_other_job_keeps_to_the_first_schedule` and
   `test_without_a_long_run_the_conditions_are_unchanged`;
   the schedule a job tests depends on the long fuzz job.
+
+Discovery controls: `test_python_controls_do_not_request_pytest`
+and `test_discovered_python_tests_request_pytest` check that only tracked
+pytest-discoverable files request the test step and its tool profile.
 
 ### AR-11 verification
 
@@ -916,10 +919,6 @@ The rows name the tests and the criteria below.
   `arm-none-eabi-gcc (15:14.2.rel1-1) 14.2.1 20241119` reads as 14.2.1, and
   `test_integer_versions_still_parse` keeps a bare integer as the fallback.
 
-### AR-12 verification
-
-Withdrawn.
-
 ### AR-13 verification
 
 - `test_initialize.py`:
@@ -941,6 +940,14 @@ Withdrawn.
 - `test_initialize.py`:
   `test_a_pin_path_that_collides_with_scaffold_output_is_refused`;
   pin collisions are refused before output.
+- `test_initialize.py`:
+  `test_cpp_scaffold_uses_shipped_helpers_and_relocated_consumer`;
+  a C++ scaffold passes CI: its library and version tests pass and a strict consumer
+  of the installed and relocated package builds from the umbrella header alone.
+- `test_initialize.py`:
+  `test_a_cpp_scaffold_refuses_a_version_that_its_header_does_not_state`;
+  another major, minor or patch version of the CMake project fails the library's own
+  build, with tests off. Review checks the rest of the layout.
 
 ### AR-15 verification
 
@@ -959,6 +966,11 @@ Withdrawn.
 - `test_container_options.py`:
   `test_coverage_refuses_a_changed_or_removed_option`;
   synced-files refuses changed/removed options.
+
+User control: `test_container_user_applies_to_every_job_including_group_options`
+checks every container job, including groups with their own options;
+`test_container_user_is_validated_independently_of_image_selection` checks the
+configuration before digest selection.
 
 ### AR-17 verification
 
@@ -983,15 +995,6 @@ Withdrawn.
 - `test_context.py`:
   `test_context_reports_present_notes_and_registered_directories_in_json`;
   context JSON reports notes and registered directories.
-
-AR-10 discovery controls: `test_python_controls_do_not_request_pytest`
-and `test_discovered_python_tests_request_pytest` check that only tracked
-pytest-discoverable files request the test step and its tool profile.
-
-AR-15 user control: `test_container_user_applies_to_every_job_including_group_options`
-checks every container job, including groups with their own options;
-`test_container_user_is_validated_independently_of_image_selection` checks the
-configuration before digest selection.
 
 ### AR-29 verification
 
