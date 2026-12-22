@@ -540,17 +540,20 @@ preparation. The job restores the corpus with `actions/cache/restore`, and on
 `main` saves it with `actions/cache/save`, also after a failure. The corpus
 lists its own files in `corpus.json`. If a saved corpus exists but was not
 restored whole, the job fails before the check and saves nothing. Run it again.
-If it fails the same way:
+If it fails the same way, act within a few days, because GitHub also removes
+entries that no run reads:
 
 - If the job's image or runner changed, the new one may lack or gain `zstd`, and
-  then it cannot read the saved entries. Restore that tool's earlier state.
-- Otherwise the newest entry is damaged. Delete that one entry with the key
-  prefix that the message names, and run the job again: it then restores the
-  entry before it. Do so within a few days, because GitHub also removes the older
-  entry. Only when no entry is left does a new corpus start from the seeds.
+  then it cannot read the saved entries. Restore that tool's earlier state. To
+  keep the new image instead, delete the entries with the key prefix that the
+  message names; a new corpus then starts from the seeds.
+- Otherwise the newest entry is damaged. Delete that one entry with the prefix,
+  and run the job again: it then restores the entry before it. Only when no
+  entry is left does a new corpus start from the seeds.
 
-The job uses `python3 dev.py fuzz-corpus verify PREFIX`, `record` and `failures` for
-this, and `verify` reads GitHub's cache list with the permission `actions: read`.
+The job uses `python3 dev.py fuzz-corpus verify PREFIX`, `record` and `failures`
+for this, and `verify` reads GitHub's cache list with the permission
+`actions: read`.
 
 GitHub removes a cache entry that is
 [not accessed for seven days](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching),

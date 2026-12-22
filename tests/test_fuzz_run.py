@@ -212,7 +212,8 @@ def test_a_corpus_is_verified_before_the_run(repo, carried, caches, capsys):
         ),
     ]
     answer["count"] = 1
-    with pytest.raises(CannotRunError, match="start with house-fuzz-x-0- and"):
+    advice = r"delete the newest .* start with house-fuzz-x-0- and"
+    with pytest.raises(CannotRunError, match=advice):
         fuzz_corpus(repo, "verify", "house-fuzz-x-0-")
     recorded(repo, carried)
     seen.clear()
