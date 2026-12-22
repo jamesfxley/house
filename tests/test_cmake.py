@@ -733,10 +733,10 @@ def test_documented_cmake_example_builds_and_installs(project):
     for module in MODULE.parent.glob("*.cmake"):
         shutil.copyfile(module, destination / module.name)
     project.write(
-        "src/core.cpp",
-        '#include "synthetic/core.hpp"\nint value() { return 1; }\n',
+        "src/value.cpp",
+        '#include "synthetic/value.hpp"\nint value() { return 1; }\n',
     )
-    project.write("include/synthetic/core.hpp", "#pragma once\nint value();\n")
+    project.write("include/synthetic/value.hpp", "#pragma once\nint value();\n")
     project.command(
         "cmake",
         "-S",

@@ -4,6 +4,7 @@
 import json
 import re
 import shutil
+import subprocess
 import sys
 import tomllib
 
@@ -210,6 +211,59 @@ def test_cpp_scaffold_uses_shipped_helpers_and_relocated_consumer(
     checked = launch(destination, "check", "--ci")
     assert checked.returncode == 0, checked.stdout + checked.stderr
     assert "installed and relocated consumers built: root" in checked.stdout
+    # The consumer gate passes without the strict flags too.
+    consumer = (destination / "tests/consumer/CMakeLists.txt").read_text()
+    assert "\nhouse_cxx_strict_consumer(consumer)\n" in consumer
+    listed = subprocess.run(
+        ["ctest", "--test-dir", destination / "build", "-N"],
+        capture_output=True, text=True, check=True,
+    ).stdout
+    assert re.findall(r"Test +#\d+: (.*)", listed) == [
+        "sample.Sample.VersionMatchesTheBuildSystem",
+        "sample.Value.IsOne",
+        "sample.consumer_source",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("version", "part"),
+    [("1.1.0", "MAJOR"), ("0.2.0", "MINOR"), ("0.1.1", "PATCH")],
+)
+@pytest.mark.usefixtures("author")
+def test_a_cpp_scaffold_refuses_a_version_that_its_header_does_not_state(
+    repo, platform_source, version, part,
+):
+    destination = repo.root / "cpp-family"
+    initialize(repo, destination, "family", ["cxx"], source=platform_source)
+    listfile = destination / "CMakeLists.txt"
+    text = listfile.read_text()
+    assert text.count("VERSION 0.1.0") == 1
+
+    def build():
+        # Tests are off, so that only the library itself can refuse.
+        configured = subprocess.run(
+            ["cmake", "-S", destination, "-B", destination / "version", "-G", "Ninja",
+             "-DSAMPLE_ENABLE_TESTS=OFF"],
+            capture_output=True, text=True, check=False,
+        )
+        assert configured.returncode == 0, configured.stdout + configured.stderr
+        return subprocess.run(
+            ["cmake", "--build", destination / "version"],
+            capture_output=True, text=True, check=False,
+        )
+
+    sound = build()
+    assert sound.returncode == 0, sound.stdout + sound.stderr
+    listfile.write_text(text.replace("VERSION 0.1.0", f"VERSION {version}"))
+    refused = build()
+    assert refused.returncode != 0
+    failures = re.findall(
+        r"error: (?:static assertion failed|static_assert failed).*", refused.stdout,
+    )
+    assert len(failures) == 1, refused.stdout
+    # The compile command also names each definition, so match the source line.
+    assertion = f"static_assert(sample::VERSION_{part} == SAMPLE_CMAKE_VERSION_{part})"
+    assert assertion in refused.stdout
 
 
 @pytest.mark.parametrize("languages", [["markdown"], ["markdown", "python"]])

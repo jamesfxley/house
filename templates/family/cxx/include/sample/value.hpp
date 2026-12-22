@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: MIT
-/** @file */
 #pragma once
 
-/** The synthetic sample API. */
+/// \file value.hpp
+/// The sample value.
+
 namespace sample {
-/** Return one (AR-1). */
+
+/// Return one (AR-1).
 [[nodiscard]] int value();
+
 }  // namespace sample

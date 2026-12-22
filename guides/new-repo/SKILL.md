@@ -64,7 +64,9 @@ Each configured package has documents with one owner per fact:
 | requirement-prefixes.txt | Declare local ID prefixes |
 | traceability-exceptions.txt | Explain requirements with no possible citable file, never missing tests |
 
-Keep initial registers and exceptions empty; start suppression ceilings at zero.
+Keep initial registers and exceptions empty. Start suppression
+ceilings at zero, apart from the C++ one: it is one, for the export block that
+[CXX-13.1](../../standard/cxx/13-repository-layout.md) prescribes.
 If omitting a document is permitted by the applicable contract, record the
 routing decision. Review the document set against the pinned standard.
 Release notes belong at the release, with approval, rather than in a changelog.

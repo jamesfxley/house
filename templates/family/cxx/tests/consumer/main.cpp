@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: MIT
-#include "sample/value.hpp"
+// The umbrella header alone supplies the public API of the installed package.
+#include "sample/sample.hpp"
 
-int main() { return sample::value() == 1 ? 0 : 1; }
+int main() {
+    return sample::value() == 1 && sample::VERSION_MAJOR >= 0 ? 0 : 1;
+}

@@ -1,8 +1,9 @@
 # Usage
 
 The sample value function returns one (AR-1). Run the root check command
-after changing it. C++ consumers use `sample::value` as the imported CMake
-target; strict interface exports are internal and must not be linked directly.
+after changing it. C++ consumers include `sample/sample.hpp` and link
+`sample::core`, which reaches every module; strict interface exports are internal
+and must not be linked directly.
 
 The configuration and scaffolding sections of `@PLATFORM@/README.md` describe
 family configuration, repository precedence and the supplied standard, guides,
