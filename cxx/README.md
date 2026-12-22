@@ -199,7 +199,7 @@ house_cxx_add_fuzzer(parser_fuzz PACKAGE sample SOURCE fuzz.cpp
 - `CORPUS` is a directory of seed inputs, relative to the calling `CMakeLists.txt`.
   It defaults to `corpus/<name>`. A directory that does not exist is a configure
   error, so a mistyped path cannot leave a fuzzer with nothing to replay.
-- `RUNS` is a positive integer and defaults to 1000. It is passed as `-runs=<n>`.
+- `RUNS` is a positive integer and defaults to 100000. It is passed as `-runs=<n>`.
 - The command is `<fuzzer> <work> <corpus> -runs=<n> -seed=1
   -artifact_prefix=<work>/`. libFuzzer reads every corpus directory and writes new
   inputs to the first, so `<work>`, a directory in the build tree, comes first and

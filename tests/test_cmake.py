@@ -851,7 +851,7 @@ def test_the_default_run_count_and_a_named_corpus_directory(project):
     project.write("elsewhere/one", "1")
     fuzz_project(project, "CORPUS elsewhere")
     output = run_fuzz_test(project)
-    assert "Done 1000 runs" in output
+    assert "Done 100000 runs" in output
     assert "elsewhere" in output
 
 

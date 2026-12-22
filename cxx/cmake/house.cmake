@@ -921,7 +921,7 @@ function(house_cxx_add_fuzzer HOUSE_CXX_ARG_NAME)
             "another with CORPUS")
     endif()
     if(NOT DEFINED HOUSE_CXX_FZ_RUNS)
-        set(HOUSE_CXX_FZ_RUNS 1000)
+        set(HOUSE_CXX_FZ_RUNS 100000)
     endif()
     if(NOT HOUSE_CXX_FZ_RUNS MATCHES "^[1-9][0-9]*$")
         message(FATAL_ERROR
