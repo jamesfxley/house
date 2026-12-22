@@ -2,9 +2,12 @@
 """Register, run and render the long fuzz run (AR-36)."""
 
 import base64
+import json
 import os
 import shutil
 import subprocess
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 import pytest
@@ -14,7 +17,7 @@ from house.gates.fuzz import Fuzz, corpus_root
 from house.registry import builtin
 from house.runner import Runner, execute
 from house.trees import Tree
-from house.workflow import REPORT_INPUTS, RESTORE, SAVE, model
+from house.workflow import KNOWN_CORPUS, REPORT_INPUTS, RESTORE, SAVE, model
 from tests.cmake_support import MODULE
 
 DECLARE = "house_cxx_declare_fuzzers_option(SAMPLE)\n"
@@ -102,14 +105,15 @@ def test_the_rendered_job_carries_and_reports_the_corpus(fuzzing):
         "${{ github.event_name == 'schedule' || " + DISPATCH + " }}"
     )
     steps = job["steps"]
-    assert [step.get("name") for step in steps[-5:]] == [
+    assert [step.get("name") for step in steps[-6:]] == [
         "Prepare fuzz input 1",
         "Restore fuzz corpus",
+        "Refuse a corpus that was not restored",
         "Check fuzz",
         "Save fuzz corpus",
         "Print failing fuzz inputs",
     ]
-    restore, check, save, report = steps[-4:]
+    restore, known, check, save, report = steps[-5:]
     prefix = "house-fuzz-ubuntu-26.04-${{ strategy.job-index || 0 }}-"
     key = prefix + "${{ github.run_id }}-${{ github.run_attempt }}"
     assert restore["uses"] == RESTORE
@@ -117,6 +121,13 @@ def test_the_rendered_job_carries_and_reports_the_corpus(fuzzing):
         "path": "~/.cache/house-fuzz", "key": key, "restore-keys": prefix,
     }
     assert "if" not in restore
+    assert "if" not in known
+    assert known["id"] == "fuzz-corpus"
+    assert known["run"] == KNOWN_CORPUS
+    assert known["env"] == {
+        "CORPUS_PREFIX": prefix, "GH_TOKEN": "${{ github.token }}",
+    }
+    assert job["permissions"] == {"contents": "read", "actions": "read"}
     assert check["run"] == "python3 dev.py check --ci --group fuzz"
     assert check["env"] == {"HOUSE_FUZZ_CORPUS": "~/.cache/house-fuzz"}
     assert save["uses"] == SAVE
@@ -127,6 +138,76 @@ def test_the_rendered_job_carries_and_reports_the_corpus(fuzzing):
     )
     assert report["if"] == "${{ failure() }}"
     assert report["run"] == REPORT_INPUTS
+
+
+@pytest.fixture
+def caches():
+    """Serve GitHub's cache list; yield the requests and the answer to give."""
+    seen = []
+    answer = {"status": 200, "count": 0}
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):  # the name http.server calls
+            seen.append((self.path, self.headers["Authorization"]))
+            self.send_response(answer["status"])
+            self.end_headers()
+            self.wfile.write(json.dumps({"total_count": answer["count"]}).encode())
+
+        def log_message(self, *_args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_port}", seen, answer
+    server.shutdown()
+    server.server_close()
+
+
+@pytest.mark.parametrize(
+    ("restored", "reply", "passes"),
+    [
+        (True, {"count": 1}, True),
+        (False, {"count": 0}, True),
+        (False, {"count": 2}, False),
+        (False, {"status": 503}, False),
+    ],
+)
+def test_a_saved_corpus_that_was_not_restored_stops_the_job(
+    caches, tmp_path, restored, reply, passes,
+):
+    url, seen, answer = caches
+    answer.update(reply)
+    if restored:
+        (tmp_path / ".cache/house-fuzz").mkdir(parents=True)
+    done = subprocess.run(
+        ["sh", "-c", KNOWN_CORPUS],
+        env={
+            "PATH": os.environ["PATH"],
+            "HOME": str(tmp_path),
+            "GITHUB_API_URL": url,
+            "GITHUB_REPOSITORY": "sample/library",
+            "GH_TOKEN": "token",
+            "CORPUS_PREFIX": "house-fuzz-x-0-",
+        },
+        capture_output=True,
+        encoding="utf-8",
+        check=False,
+    )
+    assert (done.returncode == 0) is passes, done.stderr
+    if restored:
+        assert not seen
+        return
+    assert seen == [
+        (
+            (
+                "/repos/sample/library/actions/caches"
+                "?key=house-fuzz-x-0-&ref=refs%2Fheads%2Fmain"
+            ),
+            "Bearer token",
+        ),
+    ]
+    if answer["count"]:
+        assert "exists but was not restored" in done.stderr
 
 
 @pytest.mark.parametrize("row", [{}, {"schedule": "weekly"}])
@@ -291,7 +372,9 @@ def real(fuzzing, write):
             "house_cxx_add_strict_target(sample_strict)\n"
             "house_cxx_declare_tests_option(SAMPLE)\n"
             "house_cxx_declare_fuzzers_option(SAMPLE)\n"
-            "add_library(unit STATIC unit.cpp)\n" + add,
+            "add_library(unit STATIC unit.cpp)\n"
+            # Not a fuzzer, so the gate must neither run it nor count it.
+            "add_test(NAME ordinary COMMAND ${CMAKE_COMMAND} -E true)\n" + add,
         )
         write("unit.cpp", "int value() { return 1; }\n")
         body = "if (size > 0 && data[0] == 'X') { __builtin_trap(); }" if trap else ""

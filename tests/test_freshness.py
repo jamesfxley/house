@@ -13,6 +13,7 @@ from house.workflow import model
 from tests.conftest import commit, git, init
 
 REVISION = "0123456789abcdef0123456789abcdef01234567"
+LONG = "0123456789abcdef" * 4
 URL = "https://example.invalid/sample.git"
 
 
@@ -139,11 +140,20 @@ def test_a_dependency_named_platform_is_compared_by_its_own_revision(
     consumer, platform_remote, library,
 ):
     repo = consumer(platform_remote.release("v1.0.0"))
+    # A second commit differs from the platform's, which a first may equal.
+    library.commit()
     depend(repo, call("platform", library.url, library.release("v2.0.0")))
     assert checked(repo, 0) == [
         "platform: pinned at the current release v1.0.0",
         "platform: pinned at the current release v2.0.0",
     ]
+
+
+def test_a_file_at_the_platform_path_is_no_gitlink(repo, write, platform_remote):
+    platform_remote.release("v1.0.0")
+    repo.config["house"].update(platform="platform", repository=platform_remote.url)
+    write("platform", "not a submodule\n")
+    assert "platform: no gitlink at platform" in checked(repo, 2)[0]
 
 
 @pytest.mark.parametrize("present", [False, True])
@@ -165,6 +175,7 @@ def test_a_missing_gitlink_is_no_verdict(repo, write, platform_remote, present):
         'sample REPOSITORY "https://$ENV{HOST}/x.git" REVISION ' + REVISION,
         f"sample REPOSITORY {URL} REVISION main",
         "sample ${ARGUMENTS}",
+        rf"sample REPOSITORY https://example.invalid/a\;b REVISION {REVISION}",
     ],
 )
 def test_a_call_without_literals_is_no_verdict(consumer, platform_remote, arguments):
@@ -190,11 +201,19 @@ HOUSE_CXX_DEPENDENCY(first
 if(ON)
   house_cxx_dependency([[second]] REPOSITORY [=[{URL}]=] REVISION {REVISION})
 endif()
+house_cxx_dependency([[$literal]] REPOSITORY [[{URL}?$x]] REVISION {LONG})
+message(house_cxx_dependency (nested REPOSITORY {URL} REVISION {REVISION}))
 """
     assert dependencies(text) == [
         ("first", URL, REVISION),
         ("second", URL, REVISION),
+        ("$literal", URL + "?$x", LONG),
     ]
+
+
+def test_parentheses_inside_a_call_do_not_start_another():
+    text = f"house_cxx_dependency(sample (x) REPOSITORY {URL} REVISION {REVISION})"
+    assert [name for name, _, _ in dependencies(text)] == ["sample"]
 
 
 def test_ls_remote_never_prompts(consumer, platform_remote, monkeypatch):

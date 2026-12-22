@@ -56,6 +56,8 @@ def test_the_build_default_with_sanitizers_pairs_each_with_a_build_type(cxx):
     [
         ("", (), [{"lint_tree": "all"}]),
         ("", ("firmware",), [{"lint_tree": "all"}, {"lint_tree": "firmware"}]),
+        # A repository's own tree may be called sanitize.
+        ("", ("sanitize",), [{"lint_tree": "all"}, {"lint_tree": "sanitize"}]),
         (FUZZERS, (), [{"lint_tree": "all"}, {"lint_tree": "fuzz"}]),
         (
             SANITIZERS + FUZZERS,

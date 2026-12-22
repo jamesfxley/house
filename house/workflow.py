@@ -217,15 +217,40 @@ REPORT_INPUTS = r"""if [ -d "$HOME/.cache/house-fuzz" ]; then
 fi"""
 
 
+# The restore action reports a failed download as a miss. Saving after one would
+# put a corpus grown from the seeds in front of the carried corpus.
+KNOWN_CORPUS = r"""python3 - <<'EOF'
+import json, os, pathlib, sys, urllib.parse, urllib.request
+if (pathlib.Path.home() / ".cache/house-fuzz").is_dir():
+    sys.exit()
+query = urllib.parse.urlencode(
+    {"key": os.environ["CORPUS_PREFIX"], "ref": "refs/heads/main"})
+request = urllib.request.Request(
+    f"{os.environ['GITHUB_API_URL']}/repos/{os.environ['GITHUB_REPOSITORY']}"
+    f"/actions/caches?{query}",
+    headers={"Authorization": "Bearer " + os.environ["GH_TOKEN"]})
+with urllib.request.urlopen(request, timeout=30) as response:
+    count = json.load(response)["total_count"]
+if count:
+    sys.exit("a saved fuzz corpus exists but was not restored; run the job again")
+print("no saved fuzz corpus; starting from the seeds")
+EOF"""
+
+
 def add_fuzz_steps(steps):
     """Carry the long run's corpus around the check, the last of `steps` (AR-36)."""
     prefix = "house-fuzz-" + RUNNER + "-${{ strategy.job-index || 0 }}-"
     key = prefix + "${{ github.run_id }}-${{ github.run_attempt }}"
     restore = {
         "name": "Restore fuzz corpus",
-        "id": "fuzz-corpus",
         "uses": RESTORE,
         "with": {"path": FUZZ_CACHE, "key": key, "restore-keys": prefix},
+    }
+    known = {
+        "name": "Refuse a corpus that was not restored",
+        "id": "fuzz-corpus",
+        "env": {"CORPUS_PREFIX": prefix, "GH_TOKEN": "${{ github.token }}"},
+        "run": KNOWN_CORPUS,
     }
     # Saved after a failure too: the corpus then holds the failing input.
     save = {
@@ -243,7 +268,7 @@ def add_fuzz_steps(steps):
         "run": REPORT_INPUTS,
     }
     steps[-1]["env"] = {"HOUSE_FUZZ_CORPUS": FUZZ_CACHE}
-    steps.insert(-1, restore)
+    steps[-1:-1] = [restore, known]
     steps.extend([save, report])
 
 
@@ -455,6 +480,9 @@ def job(repo, group, requirement, image, long_fuzz):
             "contents": "read", "issues": "read", "pull-requests": "read",
         }
         value.setdefault("env", {}).update({"GH_TOKEN": "${{ github.token }}"})
+    if fuzzing:
+        # Listing the repository's cache entries needs `actions`.
+        value["permissions"] = {"contents": "read", "actions": "read"}
     job_container(repo, value, requirement, image)
     return value
 

@@ -58,8 +58,8 @@ family references. An unknown key or malformed declaration exits with status 2.
 House runs C++ formatting, lint, builds and fuzzing, and Python lint. For
 Markdown, it checks document links and suppression counts. The `synced-files`
 gate compares the committed workflow with output generated from applicable
-groups and declared CI requirements. The [C++ CMake API](cxx/README.md) supplies strict targets and
-package exports; `python3 dev.py gate consumer` checks that consumers can use
+groups and declared CI requirements. The [C++ CMake API](cxx/README.md)
+supplies strict targets and package exports; `python3 dev.py gate consumer` checks that consumers can use
 the installed packages. A package may add `consumer_executables`, the host
 consumer programs that gate also runs, and `consumer_cases`, installed-consumer
 variants that must run or must be refused with a stated message; see the [C++
@@ -424,8 +424,8 @@ when `DIR/lists` holds lists `apt-get update` is skipped, then run after all if
 the install fails. Each `apt-get` command runs under
 `timeout --kill-after=30 300`, inside `sudo`. An `apt-get` or pip command that
 exits non-zero without a warning is run once more after 10 s; a warning fails at
-once. pip runs with `--retries 0`, because its own retries warn. With `--apt-cache`, `apt-get update` writes the cache's
-lists, not `/var/lib/apt/lists`; a `prepare` command or gate that runs apt
+once. pip runs with `--retries 0`, because its own retries warn. With
+`--apt-cache`, `apt-get update` writes the cache's lists, not `/var/lib/apt/lists`; a `prepare` command or gate that runs apt
 itself must run its own `apt-get update`. `--group GROUP` selects the tools for
 one CI group: an opted-in cross toolchain is left out when the group has no gate
 that may compile a tree, that is, no gate beyond `api-docs`, `commits`, `deviations`,
@@ -536,7 +536,9 @@ declared as `fuzz-long` is refused.
 The generated `check_fuzz` job runs on the schedule and on dispatch. A
 `[[ci.require]]` row for `fuzz` supplies its matrix, container options and
 preparation. The job restores the corpus with `actions/cache/restore`, and on
-`main` saves it with `actions/cache/save`, also after a failure. GitHub removes
+`main` saves it with `actions/cache/save`, also after a failure. If a saved
+corpus exists but was not restored, the job fails and saves nothing; run it
+again. GitHub removes
 a cache entry that is
 [not accessed for seven days](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching),
 so a workflow with this job has a second weekly schedule, on which
@@ -612,8 +614,8 @@ Each `[ci.axes]` key names a lowercase axis in a `[[ci.require]]` matrix,
 excluding `build_type` and `compiler`. Its value names a CMake variable that no
 other axis names and that House does not set itself. House reserves
 `CMAKE_BUILD_TYPE`, the compiler, install and prefix variables,
-`<PREFIX>_ENABLE_TESTS` and `<PREFIX>_ENABLE_FUZZERS`. The environment
-variable's value may use letters, digits and `_.+-`. An invalid declaration
+`<PREFIX>_ENABLE_TESTS`, `<PREFIX>_ENABLE_FUZZERS` and the two
+`HOUSE_CXX_FUZZ_` variables. The environment variable's value may use letters, digits and `_.+-`. An invalid declaration
 makes `house.toml` malformed (exit 2). A literal `ci.container` selects the job
 image. The value `"devcontainer"` reads the explicit image from the strict JSON
 file. Build-only devcontainers need an image selection before rendering.

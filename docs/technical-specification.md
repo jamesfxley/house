@@ -499,7 +499,9 @@ weekly.
 **AR-36** — Where the languages include `cxx` and the root `CMakeLists.txt`
 declares `house_cxx_declare_fuzzers_option`, House shall register the gate
 `fuzz` in the `fuzz` group, unless the repository declares a gate or a group of
-that name, which shall then behave as declared. `check` and `check --all` shall
+that name. A group so declared shall behave as any other group. A gate so
+declared shall take the place of House's, and in the `fuzz` group shall be run by
+the job and selection described here. `check` and `check --all` shall
 leave the `fuzz` group out. The gate shall configure the fuzz tree's arguments
 in `build-fuzz-long`, build it clean and run only the tests labelled `fuzz`,
 failing when there is none. It shall always pass `HOUSE_CXX_FUZZ_SECONDS`, 600
@@ -519,6 +521,11 @@ and preparation from that row. It shall restore `~/.cache/house-fuzz` with
 `actions/cache/restore` before the check, set `HOUSE_FUZZ_CORPUS` to that
 directory, and save it with `actions/cache/save` after the check, unless the run
 was cancelled and only on `refs/heads/main`, also when the check failed. The
+restore action reports a failed download as a miss, so when the directory is
+absent after the restore the job shall ask GitHub's cache list, with the
+permission `actions: read`, for an entry on `refs/heads/main` with the prefix. If
+there is one, or the list cannot be read, the job shall fail before the check and
+save nothing. The
 key shall be `house-fuzz-<runner image>-<job index>-<run ID>-<run attempt>`,
 restored by the prefix that ends after the job index. After a failure the job
 shall print each `crash-*`, `leak-*`, `timeout-*` and `oom-*` file below the
@@ -1089,11 +1096,13 @@ The remotes are local repositories.
   lines.
 - `test_freshness.py`:
   `test_an_unread_pin_does_not_hide_the_others`,
-  `test_a_missing_gitlink_is_no_verdict` and
+  `test_a_missing_gitlink_is_no_verdict`,
+  `test_a_file_at_the_platform_path_is_no_gitlink` and
   `test_a_call_without_literals_is_no_verdict`;
   each unavailable input names its URL or dependency.
 - `test_freshness.py`:
   `test_calls_are_read_as_cmake_reads_them`,
+  `test_parentheses_inside_a_call_do_not_start_another`,
   `test_a_dependency_named_platform_is_compared_by_its_own_revision`,
   `test_ls_remote_never_prompts` and `test_arguments_are_refused`.
 - `test_freshness.py`:
@@ -1130,6 +1139,7 @@ The remotes are local repositories.
   unwritten.
 - `test_fuzz_run.py`:
   `test_the_rendered_job_carries_and_reports_the_corpus`,
+  `test_a_saved_corpus_that_was_not_restored_stops_the_job`,
   `test_the_long_run_is_scheduled_whatever_its_row_says`,
   `test_every_other_job_keeps_to_the_first_schedule`,
   `test_a_long_run_alone_declares_both_schedules` and
